@@ -8,12 +8,14 @@ echo "Available tasks:"
 echo ""
 echo "Build tasks:"
 echo "  mise run build-vnet       - Build vnet-flow-logs deployment package"
+echo "  mise run build-vnet-eventgrid - Build vnet-flow-logs-eventgrid deployment package"
 echo "  mise run build-nsg        - Build nsg-flow-logs deployment package"
 echo "  mise run clean-build      - Remove build artifacts"
 echo ""
 echo "Test tasks:"
 echo "  mise run test             - Run all Python tests"
 echo "  mise run test-vnet        - Run vnet-flow-logs tests"
+echo "  mise run test-vnet-eventgrid - Run vnet-flow-logs-eventgrid tests"
 echo "  mise run test-nsg         - Run nsg-flow-logs tests (when available)"
 echo ""
 echo "Lint tasks:"
@@ -46,6 +48,13 @@ echo "Installing vnet-flow-logs dependencies..."
 pip install -r vnet-flow-logs/requirements.txt
 """
 
+[tasks.install-vnet-eventgrid]
+description = "Install vnet-flow-logs-eventgrid dependencies"
+run = """
+echo "Installing vnet-flow-logs-eventgrid dependencies..."
+pip install -r vnet-flow-logs-eventgrid/requirements.txt
+"""
+
 [tasks.install-nsg]
 description = "Install nsg-flow-logs dependencies"
 run = """
@@ -64,7 +73,7 @@ echo "✓ Shared git hooks enabled. Pre-commit will run 'mise run lint-check' an
 
 [tasks.install]
 description = "Install all dependencies and shared git hooks"
-depends = ["install-vnet", "install-nsg", "install-dev", "install-hooks"]
+depends = ["install-vnet", "install-vnet-eventgrid", "install-nsg", "install-dev", "install-hooks"]
 
 [tasks.test-vnet]
 description = "Run vnet-flow-logs tests"
@@ -72,6 +81,14 @@ depends = ["install-dev"]
 run = """
 echo "Running vnet-flow-logs tests..."
 cd vnet-flow-logs && python -m pytest tests/ -v
+"""
+
+[tasks.test-vnet-eventgrid]
+description = "Run vnet-flow-logs-eventgrid tests"
+depends = ["install-dev"]
+run = """
+echo "Running vnet-flow-logs-eventgrid tests..."
+cd vnet-flow-logs-eventgrid && python -m pytest tests/ -v
 """
 
 [tasks.test-nsg]
@@ -88,7 +105,7 @@ fi
 
 [tasks.test]
 description = "Run all Python tests"
-depends = ["test-vnet", "test-nsg"]
+depends = ["test-vnet", "test-vnet-eventgrid", "test-nsg"]
 run = """
 echo "Running all Python tests..."
 """
@@ -98,8 +115,8 @@ description = "Lint all Python code with auto-fix"
 depends = ["install-dev"]
 run = """
 echo "Linting Python code with ruff (auto-fix enabled)..."
-ruff check --fix nsg-flow-logs/ vnet-flow-logs/ --exclude "**/tests/__pycache__,**/.pytest_cache,**/.python_packages"
-ruff format nsg-flow-logs/ vnet-flow-logs/ --exclude "**/tests/__pycache__,**/.pytest_cache,**/.python_packages"
+ruff check --fix nsg-flow-logs/ vnet-flow-logs/ vnet-flow-logs-eventgrid/ --exclude "**/tests/__pycache__,**/.pytest_cache,**/.python_packages"
+ruff format nsg-flow-logs/ vnet-flow-logs/ vnet-flow-logs-eventgrid/ --exclude "**/tests/__pycache__,**/.pytest_cache,**/.python_packages"
 echo "✓ Linting complete"
 """
 
@@ -108,8 +125,8 @@ description = "Check linting without fixing"
 depends = ["install-dev"]
 run = """
 echo "Checking Python code with ruff (no auto-fix)..."
-ruff check nsg-flow-logs/ vnet-flow-logs/ --exclude "**/tests/__pycache__,**/.pytest_cache,**/.python_packages"
-ruff format --check nsg-flow-logs/ vnet-flow-logs/ --exclude "**/tests/__pycache__,**/.pytest_cache,**/.python_packages"
+ruff check nsg-flow-logs/ vnet-flow-logs/ vnet-flow-logs-eventgrid/ --exclude "**/tests/__pycache__,**/.pytest_cache,**/.python_packages"
+ruff format --check nsg-flow-logs/ vnet-flow-logs/ vnet-flow-logs-eventgrid/ --exclude "**/tests/__pycache__,**/.pytest_cache,**/.python_packages"
 echo "✓ Lint check complete"
 """
 
@@ -134,6 +151,15 @@ rm -f vnet-flow-logs/vnet.zip
 echo "✓ vnet-flow-logs cleaned"
 """
 
+[tasks.clean-build-vnet-eventgrid]
+description = "Clean vnet-flow-logs-eventgrid build artifacts"
+run = """
+echo "Cleaning vnet-flow-logs-eventgrid build artifacts..."
+rm -rf vnet-flow-logs-eventgrid/.python_packages
+rm -f vnet-flow-logs-eventgrid/vnet-eventgrid.zip
+echo "✓ vnet-flow-logs-eventgrid cleaned"
+"""
+
 [tasks.clean-build-nsg]
 description = "Clean nsg-flow-logs build artifacts"
 run = """
@@ -145,7 +171,7 @@ echo "✓ nsg-flow-logs cleaned"
 
 [tasks.clean-build]
 description = "Remove all build artifacts"
-depends = ["clean-build-vnet", "clean-build-nsg"]
+depends = ["clean-build-vnet", "clean-build-vnet-eventgrid", "clean-build-nsg"]
 run = """
 echo "✓ All build artifacts cleaned"
 """
@@ -163,7 +189,7 @@ depends = ["clean-build-vnet"]
 run = """
 echo "Building vnet-flow-logs deployment package..."
 cd vnet-flow-logs && \
-docker run --rm \
+docker run --rm --platform linux/amd64 \
   -v "$(pwd):/workspace" \
   -w /workspace \
   python:3.13-slim \
@@ -172,13 +198,28 @@ zip -r vnet.zip .funcignore .python_packages function_app.py checkpoint.py host.
 echo "✓ Build complete: vnet-flow-logs/vnet.zip"
 """
 
+[tasks.build-vnet-eventgrid]
+description = "Build vnet-flow-logs-eventgrid deployment package (Linux x86-64)"
+depends = ["clean-build-vnet-eventgrid"]
+run = """
+echo "Building vnet-flow-logs-eventgrid deployment package..."
+cd vnet-flow-logs-eventgrid && \
+docker run --rm --platform linux/amd64 \
+  -v "$(pwd):/workspace" \
+  -w /workspace \
+  python:3.13-slim \
+  bash -c "pip install --target .python_packages/lib/site-packages -r requirements.txt && chown -R $(id -u):$(id -g) .python_packages" && \
+zip -r vnet-eventgrid.zip .funcignore .python_packages *.py host.json requirements.txt
+echo "✓ Build complete: vnet-flow-logs-eventgrid/vnet-eventgrid.zip"
+"""
+
 [tasks.build-nsg]
 description = "Build nsg-flow-logs deployment package"
 depends = ["clean-build-nsg"]
 run = """
 echo "Building nsg-flow-logs deployment package..."
 cd nsg-flow-logs && \
-docker run --rm \
+docker run --rm --platform linux/amd64 \
   -v "$(pwd):/workspace" \
   -w /workspace \
   python:3.13-slim \

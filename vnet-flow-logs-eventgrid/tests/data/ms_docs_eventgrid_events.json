@@ -1,0 +1,339 @@
+{
+  "blob: Microsoft.Storage.BlobCreated event": {
+    "topic": "/subscriptions/{subscription-id}/resourceGroups/Storage/providers/Microsoft.Storage/storageAccounts/my-storage-account",
+    "subject": "/blobServices/default/containers/test-container/blobs/new-file.txt",
+    "eventType": "Microsoft.Storage.BlobCreated",
+    "eventTime": "2017-06-26T18:41:00.9584103Z",
+    "id": "831e1650-001e-001b-66ab-eeb76e069631",
+    "data": {
+      "api": "PutBlockList",
+      "clientRequestId": "6d79dbfb-0e37-4fc4-981f-442c9ca65760",
+      "requestId": "831e1650-001e-001b-66ab-eeb76e000000",
+      "eTag": "0x8D4BCC2E4835CD0",
+      "contentType": "text/plain",
+      "contentLength": 524288,
+      "blobType": "BlockBlob",
+      "url": "https://my-storage-account.blob.core.windows.net/testcontainer/new-file.txt",
+      "sequencer": "00000000000004420000000000028963",
+      "storageDiagnostics": {
+        "batchId": "b68529f3-68cd-4744-baa4-3c0498ec19f0"
+      }
+    },
+    "dataVersion": "",
+    "metadataVersion": "1"
+  },
+  "blob: Microsoft.Storage.BlobDeleted event": {
+    "topic": "/subscriptions/{subscription-id}/resourceGroups/Storage/providers/Microsoft.Storage/storageAccounts/my-storage-account",
+    "subject": "/blobServices/default/containers/testcontainer/blobs/file-to-delete.txt",
+    "eventType": "Microsoft.Storage.BlobDeleted",
+    "eventTime": "2017-11-07T20:09:22.5674003Z",
+    "id": "4c2359fe-001e-00ba-0e04-58586806d298",
+    "data": {
+      "api": "DeleteBlob",
+      "requestId": "4c2359fe-001e-00ba-0e04-585868000000",
+      "contentType": "text/plain",
+      "blobType": "BlockBlob",
+      "url": "https://my-storage-account.blob.core.windows.net/testcontainer/file-to-delete.txt",
+      "sequencer": "0000000000000281000000000002F5CA",
+      "storageDiagnostics": {
+        "batchId": "b68529f3-68cd-4744-baa4-3c0498ec19f0"
+      }
+    },
+    "dataVersion": "",
+    "metadataVersion": "1"
+  },
+  "blob: Microsoft.Storage.BlobTierChanged event": {
+    "topic": "/subscriptions/{subscription-id}/resourceGroups/Storage/providers/Microsoft.Storage/storageAccounts/my-storage-account",
+    "subject": "/blobServices/default/containers/testcontainer/blobs/Auto.jpg",
+    "eventType": "Microsoft.Storage.BlobTierChanged",
+    "eventTime": "2021-05-04T15:00:00.8350154Z",
+    "id": "0fdefc06-b01e-0034-39f6-4016610696f6",
+    "data": {
+      "api": "SetBlobTier",
+      "clientRequestId": "68be434c-1a0d-432f-9cd7-1db90bff83d7",
+      "requestId": "0fdefc06-b01e-0034-39f6-401661000000",
+      "contentType": "image/jpeg",
+      "contentLength": 105891,
+      "blobType": "BlockBlob",
+      "accessTier": "Archive",
+      "previousTier": "Cool",
+      "url": "https://my-storage-account.blob.core.windows.net/testcontainer/Auto.jpg",
+      "sequencer": "000000000000000000000000000089A4000000000018d6ea",
+      "storageDiagnostics": {
+        "batchId": "3418f7a9-7006-0014-00f6-406dc6000000"
+      }
+    },
+    "dataVersion": "",
+    "metadataVersion": "1"
+  },
+  "blob: Microsoft.Storage.AsyncOperationInitiated event": {
+    "topic": "/subscriptions/{subscription-id}/resourceGroups/Storage/providers/Microsoft.Storage/storageAccounts/my-storage-account",
+    "subject": "/blobServices/default/containers/testcontainer/blobs/00000.avro",
+    "eventType": "Microsoft.Storage.AsyncOperationInitiated",
+    "eventTime": "2021-05-04T14:44:59.3204652Z",
+    "id": "8ea4e3f2-101e-003d-5ff4-4053b2061016",
+    "data": {
+      "api": "SetBlobTier",
+      "clientRequestId": "777fb4cd-f890-4c5b-b024-fb47300bae62",
+      "requestId": "8ea4e3f2-101e-003d-5ff4-4053b2000000",
+      "contentType": "application/octet-stream",
+      "contentLength": 3660,
+      "blobType": "BlockBlob",
+      "url": "https://my-storage-account.blob.core.windows.net/testcontainer/00000.avro",
+      "sequencer": "000000000000000000000000000089A4000000000018c6d7",
+      "storageDiagnostics": {
+        "batchId": "34128c8a-7006-0014-00f4-406dc6000000"
+      }
+    },
+    "dataVersion": "",
+    "metadataVersion": "1"
+  },
+  "dls: Microsoft.Storage.BlobCreated event (Data Lake Storage Gen2)": {
+    "topic": "/subscriptions/{subscription-id}/resourceGroups/Storage/providers/Microsoft.Storage/storageAccounts/my-storage-account",
+    "subject": "/blobServices/default/containers/my-file-system/blobs/new-file.txt",
+    "eventType": "Microsoft.Storage.BlobCreated",
+    "eventTime": "2017-06-26T18:41:00.9584103Z",
+    "id": "831e1650-001e-001b-66ab-eeb76e069631",
+    "data": {
+      "api": "CreateFile",
+      "clientRequestId": "6d79dbfb-0e37-4fc4-981f-442c9ca65760",
+      "requestId": "831e1650-001e-001b-66ab-eeb76e000000",
+      "eTag": "0x8D4BCC2E4835CD0",
+      "contentType": "text/plain",
+      "contentLength": 0,
+      "contentOffset": 0,
+      "blobType": "BlockBlob",
+      "url": "https://my-storage-account.dfs.core.windows.net/my-file-system/new-file.txt",
+      "sequencer": "00000000000004420000000000028963",
+      "storageDiagnostics": {
+        "batchId": "b68529f3-68cd-4744-baa4-3c0498ec19f0"
+      }
+    },
+    "dataVersion": "2",
+    "metadataVersion": "1"
+  },
+  "dls: Microsoft.Storage.BlobDeleted event (Data Lake Storage Gen2)": {
+    "topic": "/subscriptions/{subscription-id}/resourceGroups/Storage/providers/Microsoft.Storage/storageAccounts/my-storage-account",
+    "subject": "/blobServices/default/containers/my-file-system/blobs/file-to-delete.txt",
+    "eventType": "Microsoft.Storage.BlobDeleted",
+    "eventTime": "2017-06-26T18:41:00.9584103Z",
+    "id": "831e1650-001e-001b-66ab-eeb76e069631",
+    "data": {
+      "api": "DeleteFile",
+      "clientRequestId": "6d79dbfb-0e37-4fc4-981f-442c9ca65760",
+      "requestId": "831e1650-001e-001b-66ab-eeb76e000000",
+      "contentType": "text/plain",
+      "blobType": "BlockBlob",
+      "url": "https://my-storage-account.dfs.core.windows.net/my-file-system/file-to-delete.txt",
+      "sequencer": "00000000000004420000000000028963",
+      "storageDiagnostics": {
+        "batchId": "b68529f3-68cd-4744-baa4-3c0498ec19f0"
+      }
+    },
+    "dataVersion": "2",
+    "metadataVersion": "1"
+  },
+  "dls: Microsoft.Storage.BlobRenamed event (Data Lake Storage Gen2)": {
+    "topic": "/subscriptions/{subscription-id}/resourceGroups/Storage/providers/Microsoft.Storage/storageAccounts/my-storage-account",
+    "subject": "/blobServices/default/containers/my-file-system/blobs/my-renamed-file.txt",
+    "eventType": "Microsoft.Storage.BlobRenamed",
+    "eventTime": "2017-06-26T18:41:00.9584103Z",
+    "id": "831e1650-001e-001b-66ab-eeb76e069631",
+    "data": {
+      "api": "RenameFile",
+      "clientRequestId": "6d79dbfb-0e37-4fc4-981f-442c9ca65760",
+      "requestId": "831e1650-001e-001b-66ab-eeb76e000000",
+      "destinationUrl": "https://my-storage-account.dfs.core.windows.net/my-file-system/my-renamed-file.txt",
+      "sourceUrl": "https://my-storage-account.dfs.core.windows.net/my-file-system/my-original-file.txt",
+      "sequencer": "00000000000004420000000000028963",
+      "storageDiagnostics": {
+        "batchId": "b68529f3-68cd-4744-baa4-3c0498ec19f0"
+      }
+    },
+    "dataVersion": "1",
+    "metadataVersion": "1"
+  },
+  "dls: Microsoft.Storage.DirectoryCreated event (Data Lake Storage Gen2)": {
+    "topic": "/subscriptions/{subscription-id}/resourceGroups/Storage/providers/Microsoft.Storage/storageAccounts/my-storage-account",
+    "subject": "/blobServices/default/containers/my-file-system/blobs/my-new-directory",
+    "eventType": "Microsoft.Storage.DirectoryCreated",
+    "eventTime": "2017-06-26T18:41:00.9584103Z",
+    "id": "831e1650-001e-001b-66ab-eeb76e069631",
+    "data": {
+      "api": "CreateDirectory",
+      "clientRequestId": "6d79dbfb-0e37-4fc4-981f-442c9ca65760",
+      "requestId": "831e1650-001e-001b-66ab-eeb76e000000",
+      "url": "https://my-storage-account.dfs.core.windows.net/my-file-system/my-new-directory",
+      "sequencer": "00000000000004420000000000028963",
+      "storageDiagnostics": {
+        "batchId": "b68529f3-68cd-4744-baa4-3c0498ec19f0"
+      }
+    },
+    "dataVersion": "1",
+    "metadataVersion": "1"
+  },
+  "dls: Microsoft.Storage.DirectoryRenamed event (Data Lake Storage Gen2)": {
+    "topic": "/subscriptions/{subscription-id}/resourceGroups/Storage/providers/Microsoft.Storage/storageAccounts/my-storage-account",
+    "subject": "/blobServices/default/containers/my-file-system/blobs/my-renamed-directory",
+    "eventType": "Microsoft.Storage.DirectoryRenamed",
+    "eventTime": "2017-06-26T18:41:00.9584103Z",
+    "id": "831e1650-001e-001b-66ab-eeb76e069631",
+    "data": {
+      "api": "RenameDirectory",
+      "clientRequestId": "6d79dbfb-0e37-4fc4-981f-442c9ca65760",
+      "requestId": "831e1650-001e-001b-66ab-eeb76e000000",
+      "destinationUrl": "https://my-storage-account.dfs.core.windows.net/my-file-system/my-renamed-directory",
+      "sourceUrl": "https://my-storage-account.dfs.core.windows.net/my-file-system/my-original-directory",
+      "sequencer": "00000000000004420000000000028963",
+      "storageDiagnostics": {
+        "batchId": "b68529f3-68cd-4744-baa4-3c0498ec19f0"
+      }
+    },
+    "dataVersion": "1",
+    "metadataVersion": "1"
+  },
+  "dls: Microsoft.Storage.DirectoryDeleted event (Data Lake Storage Gen2)": {
+    "topic": "/subscriptions/{subscription-id}/resourceGroups/Storage/providers/Microsoft.Storage/storageAccounts/my-storage-account",
+    "subject": "/blobServices/default/containers/my-file-system/blobs/directory-to-delete",
+    "eventType": "Microsoft.Storage.DirectoryDeleted",
+    "eventTime": "2017-06-26T18:41:00.9584103Z",
+    "id": "831e1650-001e-001b-66ab-eeb76e069631",
+    "data": {
+      "api": "DeleteDirectory",
+      "clientRequestId": "6d79dbfb-0e37-4fc4-981f-442c9ca65760",
+      "requestId": "831e1650-001e-001b-66ab-eeb76e000000",
+      "url": "https://my-storage-account.dfs.core.windows.net/my-file-system/directory-to-delete",
+      "recursive": "true",
+      "sequencer": "00000000000004420000000000028963",
+      "storageDiagnostics": {
+        "batchId": "b68529f3-68cd-4744-baa4-3c0498ec19f0"
+      }
+    },
+    "dataVersion": "1",
+    "metadataVersion": "1"
+  },
+  "sftp: Microsoft.Storage.BlobCreated event (SFTP)": {
+    "topic": "/subscriptions/{subscription-id}/resourceGroups/Storage/providers/Microsoft.Storage/storageAccounts/my-storage-account",
+    "subject": "/blobServices/default/containers/testcontainer/blobs/new-file.txt",
+    "eventType": "Microsoft.Storage.BlobCreated",
+    "eventTime": "2022-04-25T19:13:00.1522383Z",
+    "id": "831e1650-001e-001b-66ab-eeb76e069631",
+    "data": {
+      "api": "SftpCommit",
+      "requestId": "831e1650-001e-001b-66ab-eeb76e000000",
+      "eTag": "0x8D4BCC2E4835CD0",
+      "contentType": "application/octet-stream",
+      "contentLength": 0,
+      "contentOffset": 0,
+      "blobType": "BlockBlob",
+      "url": "https://my-storage-account.blob.core.windows.net/testcontainer/new-file.txt",
+      "sequencer": "00000000000004420000000000028963",
+      "identity": "localuser",
+      "storageDiagnostics": {
+        "batchId": "b68529f3-68cd-4744-baa4-3c0498ec19f0"
+      }
+    },
+    "dataVersion": "3",
+    "metadataVersion": "1"
+  },
+  "sftp: Microsoft.Storage.BlobDeleted event (SFTP)": {
+    "topic": "/subscriptions/{subscription-id}/resourceGroups/Storage/providers/Microsoft.Storage/storageAccounts/my-storage-account",
+    "subject": "/blobServices/default/containers/testcontainer/blobs/new-file.txt",
+    "eventType": "Microsoft.Storage.BlobDeleted",
+    "eventTime": "2022-04-25T19:13:00.1522383Z",
+    "id": "831e1650-001e-001b-66ab-eeb76e069631",
+    "data": {
+      "api": "SftpRemove",
+      "requestId": "831e1650-001e-001b-66ab-eeb76e000000",
+      "contentType": "text/plain",
+      "blobType": "BlockBlob",
+      "url": "https://my-storage-account.blob.core.windows.net/testcontainer/new-file.txt",
+      "sequencer": "00000000000004420000000000028963",
+      "identity": "localuser",
+      "storageDiagnostics": {
+        "batchId": "b68529f3-68cd-4744-baa4-3c0498ec19f0"
+      }
+    },
+    "dataVersion": "2",
+    "metadataVersion": "1"
+  },
+  "sftp: Microsoft.Storage.BlobRenamed event (SFTP)": {
+    "topic": "/subscriptions/{subscription-id}/resourceGroups/Storage/providers/Microsoft.Storage/storageAccounts/my-storage-account",
+    "subject": "/blobServices/default/containers/testcontainer/blobs/my-renamed-file.txt",
+    "eventType": "Microsoft.Storage.BlobRenamed",
+    "eventTime": "2022-04-25T19:13:00.1522383Z",
+    "id": "831e1650-001e-001b-66ab-eeb76e069631",
+    "data": {
+      "api": "SftpRename",
+      "requestId": "831e1650-001e-001b-66ab-eeb76e000000",
+      "destinationUrl": "https://my-storage-account.blob.core.windows.net/testcontainer/my-renamed-file.txt",
+      "sourceUrl": "https://my-storage-account.blob.core.windows.net/testcontainer/my-original-file.txt",
+      "sequencer": "00000000000004420000000000028963",
+      "identity": "localuser",
+      "storageDiagnostics": {
+        "batchId": "b68529f3-68cd-4744-baa4-3c0498ec19f0"
+      }
+    },
+    "dataVersion": "1",
+    "metadataVersion": "1"
+  },
+  "sftp: Microsoft.Storage.DirectoryCreated event (SFTP)": {
+    "topic": "/subscriptions/{subscription-id}/resourceGroups/Storage/providers/Microsoft.Storage/storageAccounts/my-storage-account",
+    "subject": "/blobServices/default/containers/testcontainer/blobs/my-new-directory",
+    "eventType": "Microsoft.Storage.DirectoryCreated",
+    "eventTime": "2022-04-25T19:13:00.1522383Z",
+    "id": "831e1650-001e-001b-66ab-eeb76e069631",
+    "data": {
+      "api": "SftpMakeDir",
+      "requestId": "831e1650-001e-001b-66ab-eeb76e000000",
+      "url": "https://my-storage-account.blob.core.windows.net/testcontainer/my-new-directory",
+      "sequencer": "00000000000004420000000000028963",
+      "identity": "localuser",
+      "storageDiagnostics": {
+        "batchId": "b68529f3-68cd-4744-baa4-3c0498ec19f0"
+      }
+    },
+    "dataVersion": "2",
+    "metadataVersion": "1"
+  },
+  "sftp: Microsoft.Storage.DirectoryRenamed event (SFTP)": {
+    "topic": "/subscriptions/{subscription-id}/resourceGroups/Storage/providers/Microsoft.Storage/storageAccounts/my-storage-account",
+    "subject": "/blobServices/default/containers/testcontainer/blobs/my-renamed-directory",
+    "eventType": "Microsoft.Storage.DirectoryRenamed",
+    "eventTime": "2022-04-25T19:13:00.1522383Z",
+    "id": "831e1650-001e-001b-66ab-eeb76e069631",
+    "data": {
+      "api": "SftpRename",
+      "requestId": "831e1650-001e-001b-66ab-eeb76e000000",
+      "destinationUrl": "https://my-storage-account.blob.core.windows.net/testcontainer/my-renamed-directory",
+      "sourceUrl": "https://my-storage-account.blob.core.windows.net/testcontainer/my-original-directory",
+      "sequencer": "00000000000004420000000000028963",
+      "identity": "localuser",
+      "storageDiagnostics": {
+        "batchId": "b68529f3-68cd-4744-baa4-3c0498ec19f0"
+      }
+    },
+    "dataVersion": "1",
+    "metadataVersion": "1"
+  },
+  "sftp: Microsoft.Storage.DirectoryDeleted event (SFTP)": {
+    "topic": "/subscriptions/{subscription-id}/resourceGroups/Storage/providers/Microsoft.Storage/storageAccounts/my-storage-account",
+    "subject": "/blobServices/default/containers/testcontainer/blobs/directory-to-delete",
+    "eventType": "Microsoft.Storage.DirectoryDeleted",
+    "eventTime": "2022-04-25T19:13:00.1522383Z",
+    "id": "831e1650-001e-001b-66ab-eeb76e069631",
+    "data": {
+      "api": "SftpRemoveDir",
+      "requestId": "831e1650-001e-001b-66ab-eeb76e000000",
+      "url": "https://my-storage-account.blob.core.windows.net/testcontainer/directory-to-delete",
+      "recursive": "false",
+      "sequencer": "00000000000004420000000000028963",
+      "identity": "localuser",
+      "storageDiagnostics": {
+        "batchId": "b68529f3-68cd-4744-baa4-3c0498ec19f0"
+      }
+    },
+    "dataVersion": "1",
+    "metadataVersion": "1"
+  }
+}

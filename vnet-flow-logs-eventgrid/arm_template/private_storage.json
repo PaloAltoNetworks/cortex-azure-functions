@@ -1,0 +1,1018 @@
+{
+    "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+    "contentVersion": "1.0.0.0",
+    "parameters": {
+        "uniqueName": {
+            "type": "string",
+            "defaultValue": ""
+        },
+        "cortexAccessToken": {
+            "type": "securestring",
+            "metadata": {
+                "description": "Cortex HTTP authorization key"
+            },
+            "minLength": 1
+        },
+        "targetStorageAccountResourceGroup": {
+            "type": "string",
+            "metadata": {
+                "description": "Name of the resource group where the Azure Storage account that you want to capture the log blobs from."
+            },
+            "minLength": 1,
+            "maxLength": 90
+        },
+        "targetStorageAccountName": {
+            "type": "string",
+            "metadata": {
+                "description": "Name of the Azure Storage Account that you want to capture the log blobs from."
+            },
+            "minLength": 3,
+            "maxLength": 24
+        },
+        "targetContainerName": {
+            "type": "string",
+            "defaultValue": "insights-logs-flowlogflowevent",
+            "metadata": {
+                "description": "Name of the container that contains the logs you want to forward."
+            },
+            "minLength": 3,
+            "maxLength": 63
+        },
+        "location": {
+            "type": "string",
+            "defaultValue": "",
+            "metadata": {
+                "description": "Region where all resources included in this template will be deployed. Leave this blank to use the same region as the one of the resource group."
+            }
+        },
+        "cortexHttpEndpoint": {
+            "type": "string",
+            "metadata": {
+                "description": "Cortex HTTP endpoint"
+            },
+            "minLength": 1
+        },
+        "remotePackage": {
+            "type": "string",
+            "defaultValue": "https://github.com/PaloAltoNetworks/cortex-azure-functions/releases/latest/download/vnet-eventgrid.zip",
+            "metadata": {
+                "description": "Remote package ZIP file URL"
+            }
+        },
+        "existingSystemTopicName": {
+            "type": "string",
+            "defaultValue": "",
+            "metadata": {
+                "description": "Leave empty to create an Event Grid system topic on the storage account. If the account already has a system topic, enter its name: the template adds only its own event subscription to it and never changes the topic. That topic must be in the storage account's resource group and must have a system-assigned identity."
+            }
+        }
+    },
+    "variables": {
+        "targetStorageAccountId": "[resourceId(parameters('targetStorageAccountResourceGroup'), 'Microsoft.Storage/storageAccounts', parameters('targetStorageAccountName'))]",
+        "onePerResourceGroupUniqueSuffix": "[uniqueString(resourceGroup().id)]",
+        "onePerResourceGroupAndStorageAccountAndContainer": "[uniqueString(resourceGroup().id, parameters('targetStorageAccountName'), parameters('targetContainerName'))]",
+        "functionAppName": "[if(empty(parameters('uniqueName')), format('cortex-nfleg-{0}', variables('onePerResourceGroupAndStorageAccountAndContainer')), format('cortex-nfleg-{0}-{1}', parameters('uniqueName'), variables('onePerResourceGroupAndStorageAccountAndContainer')))]",
+        "location": "[if(equals(parameters('location'), ''), resourceGroup().location, parameters('location'))]",
+        "internalStorageAccountName": "[format('cortexeg{0}', variables('onePerResourceGroupAndStorageAccountAndContainer'))]",
+
+        "servicePlanName": "[concat('cortex-eg-dedicated', variables('onePerResourceGroupUniqueSuffix'))]",
+
+        "virtualNetworkName": "[format('cortexeg{0}-virtual-network', variables('onePerResourceGroupUniqueSuffix'))]",
+        "functionSubnetName": "[format('{0}-internal-functions-subnet', variables('virtualNetworkName'))]",
+        "privateEndpointsSubnetName": "[format('{0}-private-endpoints-subnet', variables('virtualNetworkName'))]",
+
+        "dnsSuffix": "[environment().suffixes.storage]",
+        "privateStorageFileDnsZoneName": "[format('privatelink.file.{0}', variables('dnsSuffix'))]",
+        "privateStorageBlobDnsZoneName": "[format('privatelink.blob.{0}', variables('dnsSuffix'))]",
+        "privateStorageQueueDnsZoneName": "[format('privatelink.queue.{0}', variables('dnsSuffix'))]",
+        "privateStorageTableDnsZoneName": "[format('privatelink.table.{0}', variables('dnsSuffix'))]",
+
+        "privateStorageFileDnsZoneVirtualNetworkLinkName": "[format('{0}/{1}-link', variables('privateStorageFileDnsZoneName'), variables('virtualNetworkName'))]",
+        "privateStorageBlobDnsZoneVirtualNetworkLinkName": "[format('{0}/{1}-link', variables('privateStorageBlobDnsZoneName'), variables('virtualNetworkName'))]",
+        "privateStorageQueueDnsZoneVirtualNetworkLinkName": "[format('{0}/{1}-link', variables('privateStorageQueueDnsZoneName'), variables('virtualNetworkName'))]",
+        "privateStorageTableDnsZoneVirtualNetworkLinkName": "[format('{0}/{1}-link', variables('privateStorageTableDnsZoneName'), variables('virtualNetworkName'))]",
+
+        "privateEndpointStorageFileName": "[format('{0}-file-private-endpoint', variables('internalStorageAccountName'))]",
+        "privateEndpointStorageBlobName": "[format('{0}-blob-private-endpoint', variables('internalStorageAccountName'))]",
+        "privateEndpointStorageQueueName": "[format('{0}-queue-private-endpoint', variables('internalStorageAccountName'))]",
+        "privateEndpointStorageTableName": "[format('{0}-table-private-endpoint', variables('internalStorageAccountName'))]",
+
+        "privateEndpointPrivateDnsZoneGroupsStorageFileName": "[format('{0}/{1}', variables('privateEndpointStorageFileName'), 'filePrivateDnsZoneGroup')]",
+        "privateEndpointPrivateDnsZoneGroupsStorageBlobName": "[format('{0}/{1}', variables('privateEndpointStorageBlobName'), 'blobPrivateDnsZoneGroup')]",
+        "privateEndpointPrivateDnsZoneGroupsStorageQueueName": "[format('{0}/{1}', variables('privateEndpointStorageQueueName'), 'queuePrivateDnsZoneGroup')]",
+        "privateEndpointPrivateDnsZoneGroupsStorageTableName": "[format('{0}/{1}', variables('privateEndpointStorageTableName'), 'tablePrivateDnsZoneGroup')]",
+
+        "functionNetworkConfigName": "[format('{0}/{1}', variables('functionAppName'), 'virtualNetwork')]",
+
+        "eventHubNamespaceName": "[format('cortexeg-ns-{0}', variables('onePerResourceGroupAndStorageAccountAndContainer'))]",
+        "eventHubName": "vnet-flow-events",
+        "eventHubConsumerGroupName": "cortex-function",
+        "eventGridIdentityName": "[format('cortexeg-eg-identity-{0}', variables('onePerResourceGroupAndStorageAccountAndContainer'))]",
+        "privateEventHubDnsZoneName": "privatelink.servicebus.windows.net",
+        "privateEventHubDnsZoneVirtualNetworkLinkName": "[format('{0}/{1}-link', variables('privateEventHubDnsZoneName'), variables('virtualNetworkName'))]",
+        "privateEndpointEventHubName": "[format('{0}-private-endpoint', variables('eventHubNamespaceName'))]",
+        "privateEndpointPrivateDnsZoneGroupsEventHubName": "[format('{0}/{1}', variables('privateEndpointEventHubName'), 'eventHubPrivateDnsZoneGroup')]",
+
+        "useExistingTopic": "[not(empty(parameters('existingSystemTopicName')))]",
+        "customerTopicName": "[if(empty(parameters('existingSystemTopicName')), format('cortex-vnet-topic-{0}', variables('onePerResourceGroupAndStorageAccountAndContainer')), parameters('existingSystemTopicName'))]",
+        "eventSubscriptionName": "[format('cortex-vnet-{0}', variables('onePerResourceGroupAndStorageAccountAndContainer'))]",
+        "customerSideDeploymentName": "[format('cortex-vnet-customer-side-{0}', variables('onePerResourceGroupAndStorageAccountAndContainer'))]",
+        "functionRolesDeploymentName": "[format('cortex-vnet-function-roles-{0}', variables('onePerResourceGroupAndStorageAccountAndContainer'))]",
+        "existingTopicId": "[resourceId(parameters('targetStorageAccountResourceGroup'), 'Microsoft.EventGrid/systemTopics', parameters('existingSystemTopicName'))]",
+        "logWorkspaceName": "[format('cortexeg-logs-{0}', variables('onePerResourceGroupAndStorageAccountAndContainer'))]",
+        "appInsightsName": "[format('cortexeg-insights-{0}', variables('onePerResourceGroupAndStorageAccountAndContainer'))]"
+    },
+    "resources": [
+        {
+            "type": "Microsoft.OperationalInsights/workspaces",
+            "apiVersion": "2022-10-01",
+            "name": "[variables('logWorkspaceName')]",
+            "tags": {"cortex-collector": "vnet-eventgrid"},
+            "location": "[variables('location')]",
+            "properties": {
+                "sku": {"name": "PerGB2018"},
+                "retentionInDays": 30,
+                "workspaceCapping": {"dailyQuotaGb": 1}
+            }
+        },
+        {
+            "type": "Microsoft.Insights/components",
+            "apiVersion": "2020-02-02",
+            "name": "[variables('appInsightsName')]",
+            "tags": {"cortex-collector": "vnet-eventgrid"},
+            "location": "[variables('location')]",
+            "kind": "web",
+            "dependsOn": [
+                "[resourceId('Microsoft.OperationalInsights/workspaces', variables('logWorkspaceName'))]"
+            ],
+            "properties": {
+                "Application_Type": "web",
+                "WorkspaceResourceId": "[resourceId('Microsoft.OperationalInsights/workspaces', variables('logWorkspaceName'))]",
+                "IngestionMode": "LogAnalytics"
+            }
+        },
+        {
+            "type": "Microsoft.Network/virtualNetworks",
+            "apiVersion": "2022-09-01",
+            "name": "[variables('virtualNetworkName')]",
+            "tags": {"cortex-collector": "vnet-eventgrid"},
+            "location": "[variables('location')]",
+            "properties": {
+                "addressSpace": {
+                    "addressPrefixes": [
+                        "10.2.0.0/16"
+                    ]
+                },
+                "subnets": [
+                    {
+                        "name": "[variables('functionSubnetName')]",
+                        "properties": {
+                            "privateEndpointNetworkPolicies": "Enabled",
+                            "privateLinkServiceNetworkPolicies": "Enabled",
+                            "serviceEndpoints": [
+                                {
+                                    "service": "Microsoft.Storage"
+                                }
+                            ],
+                            "delegations": [
+                                {
+                                    "name": "webapp",
+                                    "properties": {
+                                        "serviceName": "Microsoft.Web/serverFarms"
+                                    }
+                                }
+                            ],
+                            "addressPrefix": "10.2.0.0/24"
+                        }
+                    },
+                    {
+                        "name": "[variables('privateEndpointsSubnetName')]",
+                        "properties": {
+                            "privateEndpointNetworkPolicies": "Disabled",
+                            "privateLinkServiceNetworkPolicies": "Enabled",
+                            "addressPrefix": "10.2.1.0/24"
+                        }
+                    }
+                ]
+            }
+        },
+        {
+            "type": "Microsoft.Network/privateDnsZones",
+            "apiVersion": "2020-06-01",
+            "name": "[variables('privateStorageFileDnsZoneName')]",
+            "location": "global"
+        },
+        {
+            "type": "Microsoft.Network/privateDnsZones",
+            "apiVersion": "2020-06-01",
+            "name": "[variables('privateStorageBlobDnsZoneName')]",
+            "location": "global"
+        },
+        {
+            "type": "Microsoft.Network/privateDnsZones",
+            "apiVersion": "2020-06-01",
+            "name": "[variables('privateStorageQueueDnsZoneName')]",
+            "location": "global"
+        },
+        {
+            "type": "Microsoft.Network/privateDnsZones",
+            "apiVersion": "2020-06-01",
+            "name": "[variables('privateStorageTableDnsZoneName')]",
+            "location": "global"
+        },
+        {
+            "type": "Microsoft.Network/privateDnsZones/virtualNetworkLinks",
+            "apiVersion": "2020-06-01",
+            "name": "[variables('privateStorageFileDnsZoneVirtualNetworkLinkName')]",
+            "tags": {"cortex-collector": "vnet-eventgrid"},
+            "dependsOn": [
+                "[resourceId('Microsoft.Network/privateDnsZones', variables('privateStorageFileDnsZoneName'))]",
+                "[resourceId('Microsoft.Network/virtualNetworks', variables('virtualNetworkName'))]"
+            ],
+            "location": "global",
+            "properties": {
+                "registrationEnabled": false,
+                "virtualNetwork": {
+                    "id": "[resourceId('Microsoft.Network/virtualNetworks', variables('virtualNetworkName'))]"
+                }
+            }
+        },
+        {
+            "type": "Microsoft.Network/privateDnsZones/virtualNetworkLinks",
+            "apiVersion": "2020-06-01",
+            "name": "[variables('privateStorageBlobDnsZoneVirtualNetworkLinkName')]",
+            "tags": {"cortex-collector": "vnet-eventgrid"},
+            "dependsOn": [
+                "[resourceId('Microsoft.Network/privateDnsZones', variables('privateStorageBlobDnsZoneName'))]",
+                "[resourceId('Microsoft.Network/virtualNetworks', variables('virtualNetworkName'))]"
+            ],
+            "location": "global",
+            "properties": {
+                "registrationEnabled": false,
+                "virtualNetwork": {
+                    "id": "[resourceId('Microsoft.Network/virtualNetworks', variables('virtualNetworkName'))]"
+                }
+            }
+        },
+        {
+            "type": "Microsoft.Network/privateDnsZones/virtualNetworkLinks",
+            "apiVersion": "2020-06-01",
+            "name": "[variables('privateStorageQueueDnsZoneVirtualNetworkLinkName')]",
+            "tags": {"cortex-collector": "vnet-eventgrid"},
+            "dependsOn": [
+                "[resourceId('Microsoft.Network/privateDnsZones', variables('privateStorageQueueDnsZoneName'))]",
+                "[resourceId('Microsoft.Network/virtualNetworks', variables('virtualNetworkName'))]"
+            ],
+            "location": "global",
+            "properties": {
+                "registrationEnabled": false,
+                "virtualNetwork": {
+                    "id": "[resourceId('Microsoft.Network/virtualNetworks', variables('virtualNetworkName'))]"
+                }
+            }
+        },
+        {
+            "type": "Microsoft.Network/privateDnsZones/virtualNetworkLinks",
+            "apiVersion": "2020-06-01",
+            "name": "[variables('privateStorageTableDnsZoneVirtualNetworkLinkName')]",
+            "tags": {"cortex-collector": "vnet-eventgrid"},
+            "dependsOn": [
+                "[resourceId('Microsoft.Network/privateDnsZones', variables('privateStorageTableDnsZoneName'))]",
+                "[resourceId('Microsoft.Network/virtualNetworks', variables('virtualNetworkName'))]"
+            ],
+            "location": "global",
+            "properties": {
+                "registrationEnabled": false,
+                "virtualNetwork": {
+                    "id": "[resourceId('Microsoft.Network/virtualNetworks', variables('virtualNetworkName'))]"
+                }
+            }
+        },
+        {
+            "type": "Microsoft.Network/privateEndpoints",
+            "apiVersion": "2022-05-01",
+            "name": "[variables('privateEndpointStorageFileName')]",
+            "tags": {"cortex-collector": "vnet-eventgrid"},
+            "dependsOn": [
+                "[resourceId('Microsoft.Storage/storageAccounts', variables('internalStorageAccountName'))]",
+                "[resourceId('Microsoft.Network/virtualNetworks', variables('virtualNetworkName'))]"
+            ],
+            "location": "[variables('location')]",
+            "properties": {
+                "subnet": {
+                    "id": "[resourceId('Microsoft.Network/virtualNetworks/subnets', variables('virtualNetworkName'), variables('privateEndpointsSubnetName'))]"
+                },
+                "privateLinkServiceConnections": [
+                    {
+                        "name": "MyStorageFilePrivateLinkConnection",
+                        "properties": {
+                            "privateLinkServiceId": "[resourceId('Microsoft.Storage/storageAccounts', variables('internalStorageAccountName'))]",
+                            "groupIds": [
+                                "file"
+                            ]
+                        }
+                    }
+                ]
+            }
+        },
+        {
+            "type": "Microsoft.Network/privateEndpoints",
+            "apiVersion": "2022-05-01",
+            "name": "[variables('privateEndpointStorageBlobName')]",
+            "tags": {"cortex-collector": "vnet-eventgrid"},
+            "dependsOn": [
+                "[resourceId('Microsoft.Storage/storageAccounts', variables('internalStorageAccountName'))]",
+                "[resourceId('Microsoft.Network/virtualNetworks', variables('virtualNetworkName'))]"
+            ],
+            "location": "[variables('location')]",
+            "properties": {
+                "subnet": {
+                    "id": "[resourceId('Microsoft.Network/virtualNetworks/subnets', variables('virtualNetworkName'), variables('privateEndpointsSubnetName'))]"
+                },
+                "privateLinkServiceConnections": [
+                    {
+                        "name": "MyStorageBlobPrivateLinkConnection",
+                        "properties": {
+                            "privateLinkServiceId": "[resourceId('Microsoft.Storage/storageAccounts', variables('internalStorageAccountName'))]",
+                            "groupIds": [
+                                "blob"
+                            ]
+                        }
+                    }
+                ]
+            }
+        },
+        {
+            "type": "Microsoft.Network/privateEndpoints",
+            "apiVersion": "2022-05-01",
+            "name": "[variables('privateEndpointStorageQueueName')]",
+            "tags": {"cortex-collector": "vnet-eventgrid"},
+            "dependsOn": [
+                "[resourceId('Microsoft.Storage/storageAccounts', variables('internalStorageAccountName'))]",
+                "[resourceId('Microsoft.Network/virtualNetworks', variables('virtualNetworkName'))]"
+            ],
+            "location": "[variables('location')]",
+            "properties": {
+                "subnet": {
+                    "id": "[resourceId('Microsoft.Network/virtualNetworks/subnets', variables('virtualNetworkName'), variables('privateEndpointsSubnetName'))]"
+                },
+                "privateLinkServiceConnections": [
+                    {
+                        "name": "MyStorageQueuePrivateLinkConnection",
+                        "properties": {
+                            "privateLinkServiceId": "[resourceId('Microsoft.Storage/storageAccounts', variables('internalStorageAccountName'))]",
+                            "groupIds": [
+                                "queue"
+                            ]
+                        }
+                    }
+                ]
+            }
+        },
+        {
+            "type": "Microsoft.Network/privateEndpoints",
+            "apiVersion": "2022-05-01",
+            "name": "[variables('privateEndpointStorageTableName')]",
+            "tags": {"cortex-collector": "vnet-eventgrid"},
+            "dependsOn": [
+                "[resourceId('Microsoft.Storage/storageAccounts', variables('internalStorageAccountName'))]",
+                "[resourceId('Microsoft.Network/virtualNetworks', variables('virtualNetworkName'))]"
+            ],
+            "location": "[variables('location')]",
+            "properties": {
+                "subnet": {
+                    "id": "[resourceId('Microsoft.Network/virtualNetworks/subnets', variables('virtualNetworkName'), variables('privateEndpointsSubnetName'))]"
+                },
+                "privateLinkServiceConnections": [
+                    {
+                        "name": "MyStorageTablePrivateLinkConnection",
+                        "properties": {
+                            "privateLinkServiceId": "[resourceId('Microsoft.Storage/storageAccounts', variables('internalStorageAccountName'))]",
+                            "groupIds": [
+                                "table"
+                            ]
+                        }
+                    }
+                ]
+            }
+        },
+        {
+            "type": "Microsoft.Network/privateEndpoints/privateDnsZoneGroups",
+            "apiVersion": "2022-05-01",
+            "name": "[variables('privateEndpointPrivateDnsZoneGroupsStorageFileName')]",
+            "dependsOn": [
+                "[resourceId('Microsoft.Network/privateEndpoints', variables('privateEndpointStorageFileName'))]",
+                "[resourceId('Microsoft.Network/privateDnsZones', variables('privateStorageFileDnsZoneName'))]"
+            ],
+            "properties": {
+                "privateDnsZoneConfigs": [
+                    {
+                        "name": "config",
+                        "properties": {
+                            "privateDnsZoneId": "[resourceId('Microsoft.Network/privateDnsZones', variables('privateStorageFileDnsZoneName'))]"
+                        }
+                    }
+                ]
+            }
+        },
+        {
+            "type": "Microsoft.Network/privateEndpoints/privateDnsZoneGroups",
+            "apiVersion": "2022-05-01",
+            "name": "[variables('privateEndpointPrivateDnsZoneGroupsStorageBlobName')]",
+            "dependsOn": [
+                "[resourceId('Microsoft.Network/privateEndpoints', variables('privateEndpointStorageBlobName'))]",
+                "[resourceId('Microsoft.Network/privateDnsZones', variables('privateStorageBlobDnsZoneName'))]"
+            ],
+            "properties": {
+                "privateDnsZoneConfigs": [
+                    {
+                        "name": "config",
+                        "properties": {
+                            "privateDnsZoneId": "[resourceId('Microsoft.Network/privateDnsZones', variables('privateStorageBlobDnsZoneName'))]"
+                        }
+                    }
+                ]
+            }
+        },
+        {
+            "type": "Microsoft.Network/privateEndpoints/privateDnsZoneGroups",
+            "apiVersion": "2022-05-01",
+            "name": "[variables('privateEndpointPrivateDnsZoneGroupsStorageQueueName')]",
+            "dependsOn": [
+                "[resourceId('Microsoft.Network/privateEndpoints', variables('privateEndpointStorageQueueName'))]",
+                "[resourceId('Microsoft.Network/privateDnsZones', variables('privateStorageQueueDnsZoneName'))]"
+            ],
+            "properties": {
+                "privateDnsZoneConfigs": [
+                    {
+                        "name": "config",
+                        "properties": {
+                            "privateDnsZoneId": "[resourceId('Microsoft.Network/privateDnsZones', variables('privateStorageQueueDnsZoneName'))]"
+                        }
+                    }
+                ]
+            }
+        },
+        {
+            "type": "Microsoft.Network/privateEndpoints/privateDnsZoneGroups",
+            "apiVersion": "2022-05-01",
+            "name": "[variables('privateEndpointPrivateDnsZoneGroupsStorageTableName')]",
+            "dependsOn": [
+                "[resourceId('Microsoft.Network/privateEndpoints', variables('privateEndpointStorageTableName'))]",
+                "[resourceId('Microsoft.Network/privateDnsZones', variables('privateStorageTableDnsZoneName'))]"
+            ],
+            "properties": {
+                "privateDnsZoneConfigs": [
+                    {
+                        "name": "config",
+                        "properties": {
+                            "privateDnsZoneId": "[resourceId('Microsoft.Network/privateDnsZones', variables('privateStorageTableDnsZoneName'))]"
+                        }
+                    }
+                ]
+            }
+        },
+        {
+            "type": "Microsoft.EventHub/namespaces",
+            "apiVersion": "2024-01-01",
+            "name": "[variables('eventHubNamespaceName')]",
+            "tags": {"cortex-collector": "vnet-eventgrid"},
+            "location": "[variables('location')]",
+            "sku": {
+                "name": "Standard",
+                "tier": "Standard",
+                "capacity": 1
+            },
+            "properties": {
+                "publicNetworkAccess": "Disabled",
+                "disableLocalAuth": true,
+                "minimumTlsVersion": "1.2",
+                "isAutoInflateEnabled": false
+            }
+        },
+        {
+            "type": "Microsoft.EventHub/namespaces/networkRuleSets",
+            "apiVersion": "2024-01-01",
+            "name": "[format('{0}/default', variables('eventHubNamespaceName'))]",
+            "dependsOn": [
+                "[resourceId('Microsoft.EventHub/namespaces', variables('eventHubNamespaceName'))]"
+            ],
+            "properties": {
+                "publicNetworkAccess": "Disabled",
+                "defaultAction": "Deny",
+                "trustedServiceAccessEnabled": true,
+                "ipRules": [],
+                "virtualNetworkRules": []
+            }
+        },
+        {
+            "type": "Microsoft.EventHub/namespaces/eventhubs",
+            "apiVersion": "2024-01-01",
+            "name": "[format('{0}/{1}', variables('eventHubNamespaceName'), variables('eventHubName'))]",
+            "dependsOn": [
+                "[resourceId('Microsoft.EventHub/namespaces', variables('eventHubNamespaceName'))]"
+            ],
+            "properties": {
+                "partitionCount": 8,
+                "messageRetentionInDays": 7
+            }
+        },
+        {
+            "type": "Microsoft.EventHub/namespaces/eventhubs/consumergroups",
+            "apiVersion": "2024-01-01",
+            "name": "[format('{0}/{1}/{2}', variables('eventHubNamespaceName'), variables('eventHubName'), variables('eventHubConsumerGroupName'))]",
+            "dependsOn": [
+                "[resourceId('Microsoft.EventHub/namespaces/eventhubs', variables('eventHubNamespaceName'), variables('eventHubName'))]"
+            ],
+            "properties": {}
+        },
+        {
+            "type": "Microsoft.Network/privateDnsZones",
+            "apiVersion": "2020-06-01",
+            "name": "[variables('privateEventHubDnsZoneName')]",
+            "location": "global"
+        },
+        {
+            "type": "Microsoft.Network/privateDnsZones/virtualNetworkLinks",
+            "apiVersion": "2020-06-01",
+            "name": "[variables('privateEventHubDnsZoneVirtualNetworkLinkName')]",
+            "tags": {"cortex-collector": "vnet-eventgrid"},
+            "dependsOn": [
+                "[resourceId('Microsoft.Network/privateDnsZones', variables('privateEventHubDnsZoneName'))]",
+                "[resourceId('Microsoft.Network/virtualNetworks', variables('virtualNetworkName'))]"
+            ],
+            "location": "global",
+            "properties": {
+                "registrationEnabled": false,
+                "virtualNetwork": {
+                    "id": "[resourceId('Microsoft.Network/virtualNetworks', variables('virtualNetworkName'))]"
+                }
+            }
+        },
+        {
+            "type": "Microsoft.Network/privateEndpoints",
+            "apiVersion": "2022-05-01",
+            "name": "[variables('privateEndpointEventHubName')]",
+            "tags": {"cortex-collector": "vnet-eventgrid"},
+            "dependsOn": [
+                "[resourceId('Microsoft.EventHub/namespaces', variables('eventHubNamespaceName'))]",
+                "[resourceId('Microsoft.Network/virtualNetworks', variables('virtualNetworkName'))]"
+            ],
+            "location": "[variables('location')]",
+            "properties": {
+                "subnet": {
+                    "id": "[resourceId('Microsoft.Network/virtualNetworks/subnets', variables('virtualNetworkName'), variables('privateEndpointsSubnetName'))]"
+                },
+                "privateLinkServiceConnections": [
+                    {
+                        "name": "EventHubNamespacePrivateLinkConnection",
+                        "properties": {
+                            "privateLinkServiceId": "[resourceId('Microsoft.EventHub/namespaces', variables('eventHubNamespaceName'))]",
+                            "groupIds": [
+                                "namespace"
+                            ]
+                        }
+                    }
+                ]
+            }
+        },
+        {
+            "type": "Microsoft.Network/privateEndpoints/privateDnsZoneGroups",
+            "apiVersion": "2022-05-01",
+            "name": "[variables('privateEndpointPrivateDnsZoneGroupsEventHubName')]",
+            "dependsOn": [
+                "[resourceId('Microsoft.Network/privateEndpoints', variables('privateEndpointEventHubName'))]",
+                "[resourceId('Microsoft.Network/privateDnsZones', variables('privateEventHubDnsZoneName'))]"
+            ],
+            "properties": {
+                "privateDnsZoneConfigs": [
+                    {
+                        "name": "config",
+                        "properties": {
+                            "privateDnsZoneId": "[resourceId('Microsoft.Network/privateDnsZones', variables('privateEventHubDnsZoneName'))]"
+                        }
+                    }
+                ]
+            }
+        },
+        {
+            "type": "Microsoft.ManagedIdentity/userAssignedIdentities",
+            "apiVersion": "2024-11-30",
+            "name": "[variables('eventGridIdentityName')]",
+            "tags": {"cortex-collector": "vnet-eventgrid"},
+            "location": "[variables('location')]"
+        },
+        {
+            "type": "Microsoft.Authorization/roleAssignments",
+            "apiVersion": "2022-04-01",
+            "name": "[guid(resourceId('Microsoft.EventHub/namespaces/eventhubs', variables('eventHubNamespaceName'), variables('eventHubName')), resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', variables('eventGridIdentityName')), '2b629674-e913-4c01-ae53-ef4638d8f975')]",
+            "scope": "[resourceId('Microsoft.EventHub/namespaces/eventhubs', variables('eventHubNamespaceName'), variables('eventHubName'))]",
+            "dependsOn": [
+                "[resourceId('Microsoft.EventHub/namespaces/eventhubs', variables('eventHubNamespaceName'), variables('eventHubName'))]",
+                "[resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', variables('eventGridIdentityName'))]"
+            ],
+            "properties": {
+                "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '2b629674-e913-4c01-ae53-ef4638d8f975')]",
+                "principalId": "[reference(resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', variables('eventGridIdentityName')), '2024-11-30').principalId]",
+                "principalType": "ServicePrincipal"
+            }
+        },
+        {
+            "condition": "[variables('useExistingTopic')]",
+            "type": "Microsoft.Authorization/roleAssignments",
+            "apiVersion": "2022-04-01",
+            "name": "[guid(resourceId('Microsoft.EventHub/namespaces/eventhubs', variables('eventHubNamespaceName'), variables('eventHubName')), variables('existingTopicId'), '2b629674-e913-4c01-ae53-ef4638d8f975')]",
+            "scope": "[resourceId('Microsoft.EventHub/namespaces/eventhubs', variables('eventHubNamespaceName'), variables('eventHubName'))]",
+            "dependsOn": [
+                "[resourceId('Microsoft.EventHub/namespaces/eventhubs', variables('eventHubNamespaceName'), variables('eventHubName'))]"
+            ],
+            "properties": {
+                "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '2b629674-e913-4c01-ae53-ef4638d8f975')]",
+                "principalId": "[if(variables('useExistingTopic'), reference(variables('existingTopicId'), '2022-06-15', 'Full').identity.principalId, '')]",
+                "principalType": "ServicePrincipal"
+            }
+        },
+        {
+            "type": "Microsoft.Storage/storageAccounts",
+            "apiVersion": "2021-04-01",
+            "name": "[variables('internalStorageAccountName')]",
+            "tags": {"cortex-collector": "vnet-eventgrid"},
+            "location": "[variables('location')]",
+            "sku": {
+                "name": "Standard_LRS"
+            },
+            "kind": "StorageV2",
+            "properties": {
+                "publicNetworkAccess": "Disabled",
+                "allowBlobPublicAccess": false,
+                "allowSharedKeyAccess": false,
+                "networkAcls": {"bypass": "AzureServices", "defaultAction": "Deny"}
+            }
+        },
+        {
+            "type": "Microsoft.Web/serverfarms",
+            "apiVersion": "2022-09-01",
+            "kind": "functionapp,linux",
+            "location": "[variables('location')]",
+            "name": "[variables('servicePlanName')]",
+            "tags": {"cortex-collector": "vnet-eventgrid"},
+            "sku": "[json('{ \"name\":\"P0v3\", \"tier\": \"Premium\", \"capacity\": 1 }')]",
+            "properties": "[json('{ \"reserved\": true, \"maximumElasticWorkerCount\": 1 }')]"
+        },
+        {
+            "type": "Microsoft.Web/sites",
+            "apiVersion": "2020-12-01",
+            "name": "[variables('functionAppName')]",
+            "tags": {"cortex-collector": "vnet-eventgrid"},
+            "location": "[variables('location')]",
+            "kind": "functionapp,linux",
+            "identity": {
+                "type": "SystemAssigned"
+            },
+            "dependsOn": [
+                "[resourceId('Microsoft.Storage/storageAccounts', variables('internalStorageAccountName'))]",
+                "[resourceId('Microsoft.Web/serverfarms', variables('servicePlanName'))]",
+                "[resourceId('Microsoft.Network/privateEndpoints/privateDnsZoneGroups', variables('privateEndpointStorageBlobName'), 'blobPrivateDnsZoneGroup')]",
+                "[resourceId('Microsoft.Network/privateEndpoints/privateDnsZoneGroups', variables('privateEndpointStorageFileName'), 'filePrivateDnsZoneGroup')]",
+                "[resourceId('Microsoft.Network/privateEndpoints/privateDnsZoneGroups', variables('privateEndpointStorageQueueName'), 'queuePrivateDnsZoneGroup')]",
+                "[resourceId('Microsoft.Network/privateEndpoints/privateDnsZoneGroups', variables('privateEndpointStorageTableName'), 'tablePrivateDnsZoneGroup')]",
+
+                "[resourceId('Microsoft.Network/privateDnsZones/virtualNetworkLinks', variables('privateStorageBlobDnsZoneName'), format('{0}-link', variables('virtualNetworkName')))]",
+                "[resourceId('Microsoft.Network/privateDnsZones/virtualNetworkLinks', variables('privateStorageFileDnsZoneName'), format('{0}-link', variables('virtualNetworkName')))]",
+                "[resourceId('Microsoft.Network/privateDnsZones/virtualNetworkLinks', variables('privateStorageQueueDnsZoneName'), format('{0}-link', variables('virtualNetworkName')))]",
+                "[resourceId('Microsoft.Network/privateDnsZones/virtualNetworkLinks', variables('privateStorageTableDnsZoneName'), format('{0}-link', variables('virtualNetworkName')))]",
+
+                "[resourceId('Microsoft.Network/privateEndpoints/privateDnsZoneGroups', variables('privateEndpointEventHubName'), 'eventHubPrivateDnsZoneGroup')]",
+                "[resourceId('Microsoft.Network/privateDnsZones/virtualNetworkLinks', variables('privateEventHubDnsZoneName'), format('{0}-link', variables('virtualNetworkName')))]",
+                "[resourceId('Microsoft.Insights/components', variables('appInsightsName'))]"
+            ],
+            "properties": {
+                "serverFarmId": "[resourceId('Microsoft.Web/serverfarms', variables('servicePlanName'))]",
+                "siteConfig": {
+                    "vnetRouteAllEnabled": true,
+                    "linuxFxVersion": "PYTHON|3.13",
+                    "appSettings": [
+                        {
+                            "name": "CONTAINER_NAME",
+                            "value": "[parameters('targetContainerName')]"
+                        },
+                        {
+                            "name": "TARGET_STORAGE_ACCOUNT_NAME",
+                            "value": "[parameters('targetStorageAccountName')]"
+                        },
+                        {
+                            "name": "STORAGE_ENDPOINT_SUFFIX",
+                            "value": "[environment().suffixes.storage]"
+                        },
+                        {
+                            "name": "CORTEX_ACCESS_TOKEN",
+                            "value": "[parameters('cortexAccessToken')]"
+                        },
+                        {
+                            "name": "CORTEX_HTTP_ENDPOINT",
+                            "value": "[parameters('cortexHttpEndpoint')]"
+                        },
+                        {
+                            "name": "AzureWebJobsStorage__credential",
+                            "value": "managedidentity"
+                        },
+                        {
+                            "name": "AzureWebJobsStorage__blobServiceUri",
+                            "value": "[reference(resourceId('Microsoft.Storage/storageAccounts', variables('internalStorageAccountName')), '2021-04-01').primaryEndpoints.blob]"
+                        },
+                        {
+                            "name": "AzureWebJobsStorage__tableServiceUri",
+                            "value": "[reference(resourceId('Microsoft.Storage/storageAccounts', variables('internalStorageAccountName')), '2021-04-01').primaryEndpoints.table]"
+                        },
+                        {
+                            "name": "CHECKPOINT_TABLE_URL",
+                            "value": "[reference(resourceId('Microsoft.Storage/storageAccounts', variables('internalStorageAccountName')), '2021-04-01').primaryEndpoints.table]"
+                        },
+                        {
+                            "name": "CHECKPOINT_TABLE_NAME",
+                            "value": "vnetflowcheckpoints"
+                        },
+                        {
+                            "name": "FUNCTIONS_WORKER_RUNTIME",
+                            "value": "python"
+                        },
+                        {
+                            "name": "FUNCTIONS_EXTENSION_VERSION",
+                            "value": "~4"
+                        },
+                        {
+                            "name": "WEBSITE_RUN_FROM_PACKAGE",
+                            "value": "[parameters('remotePackage')]"
+                        },
+                        {
+                            "name": "FUNCTIONS_WORKER_PROCESS_COUNT",
+                            "value": "1"
+                        },
+                        {
+                            "name": "PYTHON_THREADPOOL_THREAD_COUNT",
+                            "value": "1"
+                        },
+                        {
+                            "name": "EventHubConnection__fullyQualifiedNamespace",
+                            "value": "[format('{0}.servicebus.windows.net', variables('eventHubNamespaceName'))]"
+                        },
+                        {
+                            "name": "EventHubConnection__credential",
+                            "value": "managedidentity"
+                        },
+                        {
+                            "name": "APPLICATIONINSIGHTS_CONNECTION_STRING",
+                            "value": "[reference(resourceId('Microsoft.Insights/components', variables('appInsightsName')), '2020-02-02').ConnectionString]"
+                        }
+                    ],
+                    "alwaysOn": true,
+                    "ftpsState": "Disabled"
+                },
+                "publicNetworkAccess": "Disabled",
+                "httpsOnly": true
+            }
+        },
+        {
+
+            "type": "Microsoft.Web/sites/networkConfig",
+            "apiVersion": "2022-03-01",
+            "name": "[variables('functionNetworkConfigName')]",
+            "dependsOn": [
+                "[resourceId('Microsoft.Web/sites', variables('functionAppName'))]",
+                "[resourceId('Microsoft.Network/virtualNetworks', variables('virtualNetworkName'))]"
+            ],
+            "properties": {
+                "subnetResourceId": "[resourceId('Microsoft.Network/virtualNetworks/subnets', variables('virtualNetworkName'), variables('functionSubnetName'))]",
+                "swiftSupported": true
+            }
+        },
+        {
+            "type": "Microsoft.Resources/deployments",
+            "apiVersion": "2022-09-01",
+            "name": "[variables('functionRolesDeploymentName')]",
+            "dependsOn": [
+                "[resourceId('Microsoft.Storage/storageAccounts', variables('internalStorageAccountName'))]",
+                "[resourceId('Microsoft.EventHub/namespaces', variables('eventHubNamespaceName'))]",
+                "[resourceId('Microsoft.Web/sites', variables('functionAppName'))]"
+            ],
+            "properties": {
+                "mode": "Incremental",
+                "expressionEvaluationOptions": {
+                    "scope": "inner"
+                },
+                "parameters": {
+                    "internalStorageAccountName": {
+                        "value": "[variables('internalStorageAccountName')]"
+                    },
+                    "eventHubNamespaceName": {
+                        "value": "[variables('eventHubNamespaceName')]"
+                    },
+                    "functionPrincipalId": {
+                        "value": "[reference(resourceId('Microsoft.Web/sites', variables('functionAppName')), '2020-12-01', 'full').identity.principalId]"
+                    }
+                },
+                "template": {
+                    "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+                    "contentVersion": "1.0.0.0",
+                    "parameters": {
+                        "internalStorageAccountName": {"type": "string"},
+                        "eventHubNamespaceName": {"type": "string"},
+                        "functionPrincipalId": {"type": "string"}
+                    },
+                    "resources": [
+                        {
+                            "type": "Microsoft.Authorization/roleAssignments",
+                            "apiVersion": "2022-04-01",
+                            "name": "[guid(resourceId('Microsoft.Storage/storageAccounts', parameters('internalStorageAccountName')), parameters('functionPrincipalId'), 'b7e6dc6d-f1e8-4753-8033-0f276bb0955b')]",
+                            "scope": "[format('Microsoft.Storage/storageAccounts/{0}', parameters('internalStorageAccountName'))]",
+                            "properties": {
+                                "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', 'b7e6dc6d-f1e8-4753-8033-0f276bb0955b')]",
+                                "principalId": "[parameters('functionPrincipalId')]",
+                                "principalType": "ServicePrincipal"
+                            }
+                        },
+                        {
+                            "type": "Microsoft.Authorization/roleAssignments",
+                            "apiVersion": "2022-04-01",
+                            "name": "[guid(resourceId('Microsoft.Storage/storageAccounts', parameters('internalStorageAccountName')), parameters('functionPrincipalId'), '0a9a7e1f-b9d0-4cc4-a60d-0319b160aaa3')]",
+                            "scope": "[format('Microsoft.Storage/storageAccounts/{0}', parameters('internalStorageAccountName'))]",
+                            "properties": {
+                                "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '0a9a7e1f-b9d0-4cc4-a60d-0319b160aaa3')]",
+                                "principalId": "[parameters('functionPrincipalId')]",
+                                "principalType": "ServicePrincipal"
+                            }
+                        },
+                        {
+                            "type": "Microsoft.Authorization/roleAssignments",
+                            "apiVersion": "2022-04-01",
+                            "name": "[guid(resourceId('Microsoft.EventHub/namespaces', parameters('eventHubNamespaceName')), parameters('functionPrincipalId'), 'a638d3c7-ab3a-418d-83e6-5f17a39d4fde')]",
+                            "scope": "[resourceId('Microsoft.EventHub/namespaces', parameters('eventHubNamespaceName'))]",
+                            "properties": {
+                                "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', 'a638d3c7-ab3a-418d-83e6-5f17a39d4fde')]",
+                                "principalId": "[parameters('functionPrincipalId')]",
+                                "principalType": "ServicePrincipal"
+                            }
+                        }
+                    ]
+                }
+            }
+        },
+        {
+            "type": "Microsoft.Resources/deployments",
+            "apiVersion": "2022-09-01",
+            "name": "[variables('customerSideDeploymentName')]",
+            "resourceGroup": "[parameters('targetStorageAccountResourceGroup')]",
+            "dependsOn": [
+                "[extensionResourceId(resourceId('Microsoft.EventHub/namespaces/eventhubs', variables('eventHubNamespaceName'), variables('eventHubName')), 'Microsoft.Authorization/roleAssignments', guid(resourceId('Microsoft.EventHub/namespaces/eventhubs', variables('eventHubNamespaceName'), variables('eventHubName')), resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', variables('eventGridIdentityName')), '2b629674-e913-4c01-ae53-ef4638d8f975'))]",
+                "[extensionResourceId(resourceId('Microsoft.EventHub/namespaces/eventhubs', variables('eventHubNamespaceName'), variables('eventHubName')), 'Microsoft.Authorization/roleAssignments', guid(resourceId('Microsoft.EventHub/namespaces/eventhubs', variables('eventHubNamespaceName'), variables('eventHubName')), variables('existingTopicId'), '2b629674-e913-4c01-ae53-ef4638d8f975'))]",
+                "[resourceId('Microsoft.Web/sites', variables('functionAppName'))]"
+            ],
+            "properties": {
+                "mode": "Incremental",
+                "expressionEvaluationOptions": {
+                    "scope": "inner"
+                },
+                "parameters": {
+                    "accountName": {
+                        "value": "[parameters('targetStorageAccountName')]"
+                    },
+                    "accountLocation": {
+                        "value": "[reference(variables('targetStorageAccountId'), '2023-01-01', 'Full').location]"
+                    },
+                    "containerName": {
+                        "value": "[parameters('targetContainerName')]"
+                    },
+                    "createTopic": {
+                        "value": "[not(variables('useExistingTopic'))]"
+                    },
+                    "topicName": {
+                        "value": "[variables('customerTopicName')]"
+                    },
+                    "subscriptionName": {
+                        "value": "[variables('eventSubscriptionName')]"
+                    },
+                    "uamiId": {
+                        "value": "[resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', variables('eventGridIdentityName'))]"
+                    },
+                    "eventHubId": {
+                        "value": "[resourceId('Microsoft.EventHub/namespaces/eventhubs', variables('eventHubNamespaceName'), variables('eventHubName'))]"
+                    },
+                    "functionPrincipalId": {
+                        "value": "[reference(resourceId('Microsoft.Web/sites', variables('functionAppName')), '2020-12-01', 'full').identity.principalId]"
+                    }
+                },
+                "template": {
+                    "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+                    "contentVersion": "1.0.0.0",
+                    "parameters": {
+                        "accountName": {
+                            "type": "string"
+                        },
+                        "accountLocation": {
+                            "type": "string"
+                        },
+                        "containerName": {
+                            "type": "string"
+                        },
+                        "createTopic": {
+                            "type": "bool"
+                        },
+                        "topicName": {
+                            "type": "string"
+                        },
+                        "subscriptionName": {
+                            "type": "string"
+                        },
+                        "uamiId": {
+                            "type": "string"
+                        },
+                        "eventHubId": {
+                            "type": "string"
+                        },
+                        "functionPrincipalId": {
+                            "type": "string"
+                        }
+                    },
+                    "resources": [
+                        {
+                            "condition": "[parameters('createTopic')]",
+                            "type": "Microsoft.EventGrid/systemTopics",
+                            "apiVersion": "2022-06-15",
+                            "name": "[parameters('topicName')]",
+                            "location": "[parameters('accountLocation')]",
+                            "tags": {
+                                "cortex-collector": "vnet-eventgrid"
+                            },
+                            "identity": {
+                                "type": "SystemAssigned, UserAssigned",
+                                "userAssignedIdentities": {
+                                    "[parameters('uamiId')]": {}
+                                }
+                            },
+                            "properties": {
+                                "source": "[resourceId('Microsoft.Storage/storageAccounts', parameters('accountName'))]",
+                                "topicType": "Microsoft.Storage.StorageAccounts"
+                            }
+                        },
+                        {
+                            "type": "Microsoft.EventGrid/systemTopics/eventSubscriptions",
+                            "apiVersion": "2022-06-15",
+                            "name": "[format('{0}/{1}', parameters('topicName'), parameters('subscriptionName'))]",
+                            "dependsOn": [
+                                "[resourceId('Microsoft.EventGrid/systemTopics', parameters('topicName'))]"
+                            ],
+                            "properties": {
+                                "deliveryWithResourceIdentity": {
+                                    "identity": "[if(parameters('createTopic'), createObject('type', 'UserAssigned', 'userAssignedIdentity', parameters('uamiId')), createObject('type', 'SystemAssigned'))]",
+                                    "destination": {
+                                        "endpointType": "EventHub",
+                                        "properties": {
+                                            "resourceId": "[parameters('eventHubId')]",
+                                            "deliveryAttributeMappings": [
+                                                {
+                                                    "name": "PartitionKey",
+                                                    "type": "Dynamic",
+                                                    "properties": {
+                                                        "sourceField": "subject"
+                                                    }
+                                                }
+                                            ]
+                                        }
+                                    }
+                                },
+                                "filter": {
+                                    "includedEventTypes": [
+                                        "Microsoft.Storage.BlobCreated"
+                                    ],
+                                    "subjectBeginsWith": "[format('/blobServices/default/containers/{0}/', parameters('containerName'))]",
+                                    "subjectEndsWith": "PT1H.json"
+                                },
+                                "eventDeliverySchema": "EventGridSchema",
+                                "retryPolicy": {
+                                    "maxDeliveryAttempts": 30,
+                                    "eventTimeToLiveInMinutes": 1440
+                                }
+                            }
+                        },
+                        {
+                            "type": "Microsoft.Authorization/roleAssignments",
+                            "apiVersion": "2022-04-01",
+                            "name": "[guid(resourceId('Microsoft.Storage/storageAccounts', parameters('accountName')), parameters('functionPrincipalId'), '2a2b9908-6ea1-4ae2-8e65-a410df84e7d1')]",
+                            "scope": "[format('Microsoft.Storage/storageAccounts/{0}', parameters('accountName'))]",
+                            "properties": {
+                                "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '2a2b9908-6ea1-4ae2-8e65-a410df84e7d1')]",
+                                "principalId": "[parameters('functionPrincipalId')]",
+                                "principalType": "ServicePrincipal"
+                            }
+                        }
+                    ]
+                }
+            }
+        }
+    ],
+    "outputs": {
+        "customerTopicName": {"type": "string", "value": "[variables('customerTopicName')]"},
+        "createdCustomerTopic": {"type": "bool", "value": "[not(variables('useExistingTopic'))]"},
+        "eventSubscriptionName": {"type": "string", "value": "[variables('eventSubscriptionName')]"}
+    }
+}
