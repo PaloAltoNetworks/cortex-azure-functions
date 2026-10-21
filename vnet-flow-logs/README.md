@@ -51,15 +51,17 @@ If your Storage Account restricts public access, you must manually authorize the
 > **Note:** It may take 5–10 minutes for the Azure network policy to propagate. Ingestion should begin automatically once the connection is authorized.
 
 ### Authentication Mode (Access Key / Managed Identity)
-The `authMode` parameter selects how the Function App authenticates to the storage accounts. No code change is required: the Function code (remote package) is the same for all modes.
+The `authMode` parameter selects how the Function App authenticates to the storage accounts. The same Function code (remote package) supports all modes.
 
 | Connection | Used for | `AccessKey` | `SystemAssigned` / `UserAssigned` |
 |---|---|---|---|
 | `TargetAccountConnection` | Blob trigger on the target (flow log) storage account | Account key | Managed identity |
 | `AzureWebJobsStorage` | Functions host storage (internal storage account) | Account key | Managed identity |
-| `CHECKPOINT_CONNECTION` | Checkpoint table (internal storage account) | Account key | Account key (*) |
+| `CHECKPOINT_CONNECTION` | Checkpoint table (internal storage account) | Account key | Managed identity (`CHECKPOINT_TABLE_SERVICE_URI`, `CHECKPOINT_CLIENT_ID`) |
 
-(*) The checkpoint code connects with a connection string, so it always uses the key of the internal storage account created by this template. That account is private (public network access disabled, private endpoints only) and holds no flow log data. With a managed identity mode, **no key of your target storage account is used**, so the target account can have shared key access disabled (`allowSharedKeyAccess: false`).
+With a managed identity mode, **no storage account key is used at all**: your target storage account can have shared key access disabled (`allowSharedKeyAccess: false`), and the template creates the internal storage account with shared key access disabled. This works in environments where shared key access is denied by policy for every storage account.
+
+> **Note:** Managed identity modes require a remote package that includes managed identity support for the checkpoint table. With the default `remotePackage` (latest release) this is always the case. Older packages ignore `CHECKPOINT_TABLE_SERVICE_URI` and process every blob from the beginning on each trigger (no deduplication).
 
 #### Required roles on your target storage account
 Only these two roles are required on the storage account that holds your flow logs. When `createTargetRoleAssignments` is `true` (default), the template grants them. When it is `false`, grant them to the managed identity in advance.

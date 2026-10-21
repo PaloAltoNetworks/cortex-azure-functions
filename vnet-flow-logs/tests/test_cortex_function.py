@@ -1416,5 +1416,134 @@ class TestCheckpointBehavior:
         assert len(all_records) == 4
 
 
+class TestCheckpointAuthentication:
+    """Connection string vs managed identity selection for the checkpoint table."""
+
+    TABLE_URI = 'https://cortexinternal.table.core.windows.net'
+
+    def _import_checkpoint(self):
+        """Import checkpoint.py with azure.data.tables / azure.identity stubbed out."""
+        import types
+
+        tables_stub = types.ModuleType('azure.data.tables')
+        service_client = Mock()
+        table_service_client = Mock(return_value=service_client)
+        table_service_client.from_connection_string = Mock(return_value=service_client)
+        tables_stub.TableServiceClient = table_service_client
+        tables_stub.UpdateMode = Mock(REPLACE='REPLACE')
+
+        exc_stub = types.ModuleType('azure.core.exceptions')
+
+        class _ResourceExistsError(Exception):
+            pass
+
+        class _ResourceNotFoundError(Exception):
+            pass
+
+        exc_stub.ResourceExistsError = _ResourceExistsError
+        exc_stub.ResourceNotFoundError = _ResourceNotFoundError
+
+        identity_stub = types.ModuleType('azure.identity')
+        identity_stub.ManagedIdentityCredential = Mock(return_value=Mock(name='credential'))
+
+        stubs = {
+            'azure.data': types.ModuleType('azure.data'),
+            'azure.data.tables': tables_stub,
+            'azure.core': types.ModuleType('azure.core'),
+            'azure.core.exceptions': exc_stub,
+            'azure.identity': identity_stub,
+        }
+        patcher = patch.dict(sys.modules, stubs)
+        patcher.start()
+        sys.modules.pop('checkpoint', None)
+        import checkpoint
+
+        return checkpoint, table_service_client, identity_stub.ManagedIdentityCredential, patcher
+
+    def test_connection_string_uses_from_connection_string(self):
+        checkpoint, tsc, mic, patcher = self._import_checkpoint()
+        try:
+            checkpoint.CheckpointManager(connection_string='UseDevelopmentStorage=true')
+            tsc.from_connection_string.assert_called_once_with('UseDevelopmentStorage=true')
+            tsc.assert_not_called()
+            mic.assert_not_called()
+        finally:
+            patcher.stop()
+
+    def test_table_service_uri_uses_system_assigned_identity(self):
+        checkpoint, tsc, mic, patcher = self._import_checkpoint()
+        try:
+            checkpoint.CheckpointManager(connection_string=None, table_service_uri=self.TABLE_URI)
+            mic.assert_called_once_with()
+            tsc.assert_called_once_with(endpoint=self.TABLE_URI, credential=mic.return_value)
+            tsc.from_connection_string.assert_not_called()
+        finally:
+            patcher.stop()
+
+    def test_table_service_uri_with_client_id_uses_user_assigned_identity(self):
+        checkpoint, tsc, mic, patcher = self._import_checkpoint()
+        try:
+            checkpoint.CheckpointManager(connection_string=None, table_service_uri=self.TABLE_URI, client_id='abc')
+            mic.assert_called_once_with(client_id='abc')
+            tsc.assert_called_once_with(endpoint=self.TABLE_URI, credential=mic.return_value)
+        finally:
+            patcher.stop()
+
+    def test_connection_string_takes_precedence_over_table_service_uri(self):
+        checkpoint, tsc, mic, patcher = self._import_checkpoint()
+        try:
+            checkpoint.CheckpointManager(
+                connection_string='UseDevelopmentStorage=true', table_service_uri=self.TABLE_URI
+            )
+            tsc.from_connection_string.assert_called_once_with('UseDevelopmentStorage=true')
+            mic.assert_not_called()
+        finally:
+            patcher.stop()
+
+    def test_missing_connection_raises(self):
+        checkpoint, _, _, patcher = self._import_checkpoint()
+        try:
+            with pytest.raises(ValueError):
+                checkpoint.CheckpointManager(connection_string=None)
+        finally:
+            patcher.stop()
+
+    def _build_with_env(self, env):
+        import importlib
+
+        import function_app
+
+        with patch.dict(os.environ, env):
+            for key in ('CHECKPOINT_CONNECTION', 'CHECKPOINT_TABLE_SERVICE_URI', 'CHECKPOINT_CLIENT_ID'):
+                if key not in env:
+                    os.environ.pop(key, None)
+            importlib.reload(function_app)
+            with patch('function_app.get_checkpoint_manager') as get_mgr:
+                result = function_app._build_checkpoint_manager()
+        return result, get_mgr
+
+    def test_build_passes_identity_settings(self):
+        result, get_mgr = self._build_with_env(
+            {'CHECKPOINT_TABLE_SERVICE_URI': self.TABLE_URI, 'CHECKPOINT_CLIENT_ID': 'abc'}
+        )
+        assert result is get_mgr.return_value
+        kwargs = get_mgr.call_args.kwargs
+        assert kwargs['connection_string'] is None
+        assert kwargs['table_service_uri'] == self.TABLE_URI
+        assert kwargs['client_id'] == 'abc'
+
+    def test_build_passes_connection_string(self):
+        result, get_mgr = self._build_with_env({'CHECKPOINT_CONNECTION': 'UseDevelopmentStorage=true'})
+        assert result is get_mgr.return_value
+        kwargs = get_mgr.call_args.kwargs
+        assert kwargs['connection_string'] == 'UseDevelopmentStorage=true'
+        assert kwargs['table_service_uri'] is None
+
+    def test_build_returns_none_without_settings(self):
+        result, get_mgr = self._build_with_env({})
+        assert result is None
+        get_mgr.assert_not_called()
+
+
 if __name__ == '__main__':
     pytest.main([__file__, '-v', '-s'])  # -s to show print output

@@ -23,6 +23,11 @@ BATCH_SIZE = int(os.environ.get('BATCH_SIZE', 1000))  # Process records in batch
 
 # Checkpoint configuration
 CHECKPOINT_CONNECTION = os.environ.get('CHECKPOINT_CONNECTION')
+# Managed identity alternative to CHECKPOINT_CONNECTION: table service URI of the
+# checkpoint storage account, and the client ID of a user-assigned identity (leave
+# unset to use the system-assigned identity). CHECKPOINT_CONNECTION wins if both are set.
+CHECKPOINT_TABLE_SERVICE_URI = os.environ.get('CHECKPOINT_TABLE_SERVICE_URI')
+CHECKPOINT_CLIENT_ID = os.environ.get('CHECKPOINT_CLIENT_ID')
 CHECKPOINT_TABLE_NAME = os.environ.get('CHECKPOINT_TABLE_NAME', 'vnetflowcheckpoints')
 CHECKPOINT_RETENTION_DAYS = int(os.environ.get('CHECKPOINT_RETENTION_DAYS', 30))
 CHECKPOINT_CLEANUP_INTERVAL_HOURS = int(os.environ.get('CHECKPOINT_CLEANUP_INTERVAL_HOURS', 6))
@@ -283,10 +288,10 @@ def _stream_and_send_records(blob: func.InputStream, already_processed: int) -> 
 
 
 def _build_checkpoint_manager() -> CheckpointManager | None:
-    if not CHECKPOINT_CONNECTION:
+    if not CHECKPOINT_CONNECTION and not CHECKPOINT_TABLE_SERVICE_URI:
         logging.warning(
-            'CHECKPOINT_CONNECTION is not set; processing all records without checkpoint. '
-            'Set CHECKPOINT_CONNECTION to enable deduplication.'
+            'Neither CHECKPOINT_CONNECTION nor CHECKPOINT_TABLE_SERVICE_URI is set; '
+            'processing all records without checkpoint. Set one of them to enable deduplication.'
         )
         return None
     try:
@@ -295,6 +300,8 @@ def _build_checkpoint_manager() -> CheckpointManager | None:
             table_name=CHECKPOINT_TABLE_NAME,
             retention_days=CHECKPOINT_RETENTION_DAYS,
             cleanup_interval_hours=CHECKPOINT_CLEANUP_INTERVAL_HOURS,
+            table_service_uri=CHECKPOINT_TABLE_SERVICE_URI,
+            client_id=CHECKPOINT_CLIENT_ID,
         )
     except Exception as e:
         logging.error(f'Failed to initialize CheckpointManager, processing all records without checkpoint. Error: {e}')

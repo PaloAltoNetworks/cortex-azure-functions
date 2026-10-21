@@ -150,70 +150,11 @@
             "[variables('blobServicePropertiesRoleId')]"
         ],
 
-        "commonAppSettings": [
-            {
-                "name": "CONTAINER_NAME",
-                "value": "[parameters('targetContainerName')]"
-            },
-            {
-                "name": "CORTEX_ACCESS_TOKEN",
-                "value": "[parameters('cortexAccessToken')]"
-            },
-            {
-                "name": "CORTEX_HTTP_ENDPOINT",
-                "value": "[parameters('cortexHttpEndpoint')]"
-            },
-            {
-                "name": "CHECKPOINT_TABLE_NAME",
-                "value": "vnetflowcheckpoints"
-            },
-            {
-                "name": "FUNCTIONS_WORKER_RUNTIME",
-                "value": "python"
-            },
-            {
-                "name": "FUNCTIONS_EXTENSION_VERSION",
-                "value": "~4"
-            },
-            {
-                "name": "WEBSITE_RUN_FROM_PACKAGE",
-                "value": "[parameters('remotePackage')]"
-            },
-            {
-                "name": "FUNCTIONS_WORKER_PROCESS_COUNT",
-                "value": "1"
-            },
-            {
-                "name": "PYTHON_THREADPOOL_THREAD_COUNT",
-                "value": "1"
-            },
-            {
-                "name": "AzureFunctionsJobHost__extensions__blobs__maxDegreeOfParallelism",
-                "value": "[string(parameters('blobMaxDegreeOfParallelism'))]"
-            }
-        ],
-        "managedIdentityAppSettings": [
-            {
-                "name": "TargetAccountConnection__blobServiceUri",
-                "value": "[format('https://{0}.blob.{1}', parameters('targetStorageAccountName'), environment().suffixes.storage)]"
-            },
-            {
-                "name": "TargetAccountConnection__queueServiceUri",
-                "value": "[format('https://{0}.queue.{1}', parameters('targetStorageAccountName'), environment().suffixes.storage)]"
-            },
-            {
-                "name": "AzureWebJobsStorage__blobServiceUri",
-                "value": "[format('https://{0}.blob.{1}', variables('internalStorageAccountName'), environment().suffixes.storage)]"
-            },
-            {
-                "name": "AzureWebJobsStorage__queueServiceUri",
-                "value": "[format('https://{0}.queue.{1}', variables('internalStorageAccountName'), environment().suffixes.storage)]"
-            },
-            {
-                "name": "AzureWebJobsStorage__tableServiceUri",
-                "value": "[format('https://{0}.table.{1}', variables('internalStorageAccountName'), environment().suffixes.storage)]"
-            }
-        ]
+        "managedIdentityAdditionalAppSettings": {
+            "TargetAccountConnection__queueServiceUri": "[format('https://{0}.queue.{1}', parameters('targetStorageAccountName'), environment().suffixes.storage)]",
+            "AzureWebJobsStorage__queueServiceUri": "[format('https://{0}.queue.{1}', variables('internalStorageAccountName'), environment().suffixes.storage)]",
+            "AzureWebJobsStorage__tableServiceUri": "[format('https://{0}.table.{1}', variables('internalStorageAccountName'), environment().suffixes.storage)]"
+        }
     },
     "resources": [
         {
@@ -534,6 +475,7 @@
             "kind": "StorageV2",
             "properties": {
                 "publicNetworkAccess": "Disabled",
+                "allowSharedKeyAccess": "[not(variables('useManagedIdentity'))]",
                 "allowBlobPublicAccess": false,
                 "networkAcls": {"bypass": "AzureServices", "defaultAction": "Deny"}
             }
@@ -572,7 +514,60 @@
                 "siteConfig": {
                     "vnetRouteAllEnabled": true,
                     "linuxFxVersion": "PYTHON|3.13",
-                    "appSettings": "[concat(variables('commonAppSettings'), createArray(createObject('name', 'CHECKPOINT_CONNECTION', 'value', concat('DefaultEndpointsProtocol=https;AccountName=', variables('internalStorageAccountName'), ';AccountKey=', listKeys(variables('internalStorageAccountId'), '2021-04-01').keys[0].value, ';EndpointSuffix=', environment().suffixes.storage))), if(variables('useManagedIdentity'), variables('managedIdentityAppSettings'), createArray(createObject('name', 'TargetAccountConnection', 'value', concat('DefaultEndpointsProtocol=https;AccountName=', parameters('targetStorageAccountName'), ';AccountKey=', listKeys(variables('targetStorageAccountId'), '2021-08-01').keys[0].value, ';EndpointSuffix=', environment().suffixes.storage)), createObject('name', 'AzureWebJobsStorage', 'value', concat('DefaultEndpointsProtocol=https;AccountName=', variables('internalStorageAccountName'), ';AccountKey=', listKeys(variables('internalStorageAccountId'), '2021-04-01').keys[0].value, ';EndpointSuffix=', environment().suffixes.storage)))), if(variables('useUserAssignedIdentity'), createArray(createObject('name', 'TargetAccountConnection__credential', 'value', 'managedidentity'), createObject('name', 'TargetAccountConnection__clientId', 'value', reference(parameters('userAssignedIdentityResourceId'), '2023-01-31').clientId), createObject('name', 'AzureWebJobsStorage__credential', 'value', 'managedidentity'), createObject('name', 'AzureWebJobsStorage__clientId', 'value', reference(parameters('userAssignedIdentityResourceId'), '2023-01-31').clientId)), createArray()))]",
+                    "appSettings": [
+                        {
+                            "name": "[if(variables('useManagedIdentity'), 'TargetAccountConnection__blobServiceUri', 'TargetAccountConnection')]",
+                            "value": "[if(variables('useManagedIdentity'), format('https://{0}.blob.{1}', parameters('targetStorageAccountName'), environment().suffixes.storage), concat('DefaultEndpointsProtocol=https;AccountName=', parameters('targetStorageAccountName'), ';AccountKey=', listKeys(variables('targetStorageAccountId'),'2021-08-01').keys[0].value, ';EndpointSuffix=', environment().suffixes.storage))]"
+                        },
+                        {
+                            "name": "CONTAINER_NAME",
+                            "value": "[parameters('targetContainerName')]"
+                        },
+                        {
+                            "name": "CORTEX_ACCESS_TOKEN",
+                            "value": "[parameters('cortexAccessToken')]"
+                        },
+                        {
+                            "name": "CORTEX_HTTP_ENDPOINT",
+                            "value": "[parameters('cortexHttpEndpoint')]"
+                        },
+                        {
+                            "name": "[if(variables('useManagedIdentity'), 'AzureWebJobsStorage__blobServiceUri', 'AzureWebJobsStorage')]",
+                            "value": "[if(variables('useManagedIdentity'), format('https://{0}.blob.{1}', variables('internalStorageAccountName'), environment().suffixes.storage), concat('DefaultEndpointsProtocol=https;AccountName=',variables('internalStorageAccountName'),';AccountKey=',listkeys(resourceId('Microsoft.Storage/storageAccounts', variables('internalStorageAccountName')), '2021-04-01').keys[0].value,';EndpointSuffix=',environment().suffixes.storage))]"
+                        },
+                        {
+                            "name": "[if(variables('useManagedIdentity'), 'CHECKPOINT_TABLE_SERVICE_URI', 'CHECKPOINT_CONNECTION')]",
+                            "value": "[if(variables('useManagedIdentity'), format('https://{0}.table.{1}', variables('internalStorageAccountName'), environment().suffixes.storage), concat('DefaultEndpointsProtocol=https;AccountName=',variables('internalStorageAccountName'),';AccountKey=',listkeys(resourceId('Microsoft.Storage/storageAccounts', variables('internalStorageAccountName')), '2021-04-01').keys[0].value,';EndpointSuffix=',environment().suffixes.storage))]"
+                        },
+                        {
+                            "name": "CHECKPOINT_TABLE_NAME",
+                            "value": "vnetflowcheckpoints"
+                        },
+                        {
+                            "name": "FUNCTIONS_WORKER_RUNTIME",
+                            "value": "python"
+                        },
+                        {
+                            "name": "FUNCTIONS_EXTENSION_VERSION",
+                            "value": "~4"
+                        },
+                        {
+                            "name": "WEBSITE_RUN_FROM_PACKAGE",
+                            "value": "[parameters('remotePackage')]"
+                        },
+                        {
+                            "name": "FUNCTIONS_WORKER_PROCESS_COUNT",
+                            "value": "1"
+                        },
+                        {
+                            "name": "PYTHON_THREADPOOL_THREAD_COUNT",
+                            "value": "1"
+                        },
+                        {
+                            "name": "AzureFunctionsJobHost__extensions__blobs__maxDegreeOfParallelism",
+                            "value": "[string(parameters('blobMaxDegreeOfParallelism'))]"
+                        }
+                    ],
                     "alwaysOn": true,
                     "ftpsState": "Disabled"
                 },
@@ -592,6 +587,51 @@
             "properties": {
                 "subnetResourceId": "[resourceId('Microsoft.Network/virtualNetworks/subnets', variables('virtualNetworkName'), variables('functionSubnetName'))]",
                 "swiftSupported": true
+            }
+        },
+        {
+            "comments": "Managed identity modes only: merges the additional identity-based connection settings into the app settings defined on the site (the site's appSettings array only switches TargetAccountConnection and AzureWebJobsStorage to their __blobServiceUri form and CHECKPOINT_CONNECTION to CHECKPOINT_TABLE_SERVICE_URI). It is a nested deployment because a Microsoft.Web/sites/config resource cannot list() its own current settings (circular dependency). The settings are passed as a secureObject so they are not recorded in the deployment history.",
+            "condition": "[variables('useManagedIdentity')]",
+            "type": "Microsoft.Resources/deployments",
+            "apiVersion": "2022-09-01",
+            "name": "[format('cortex-nfl-appsettings-{0}', variables('onePerResourceGroupAndStorageAccountAndContainer'))]",
+            "dependsOn": [
+                "[resourceId('Microsoft.Web/sites', variables('functionAppName'))]",
+                "[resourceId('Microsoft.Web/sites/networkConfig', variables('functionAppName'), 'virtualNetwork')]"
+            ],
+            "properties": {
+                "mode": "Incremental",
+                "expressionEvaluationOptions": {
+                    "scope": "inner"
+                },
+                "parameters": {
+                    "functionAppName": {
+                        "value": "[variables('functionAppName')]"
+                    },
+                    "appSettings": {
+                        "value": "[if(variables('useManagedIdentity'), union(list(resourceId('Microsoft.Web/sites/config', variables('functionAppName'), 'appsettings'), '2022-09-01').properties, variables('managedIdentityAdditionalAppSettings'), if(variables('useUserAssignedIdentity'), createObject('TargetAccountConnection__credential', 'managedidentity', 'TargetAccountConnection__clientId', reference(parameters('userAssignedIdentityResourceId'), '2023-01-31').clientId, 'AzureWebJobsStorage__credential', 'managedidentity', 'AzureWebJobsStorage__clientId', reference(parameters('userAssignedIdentityResourceId'), '2023-01-31').clientId, 'CHECKPOINT_CLIENT_ID', reference(parameters('userAssignedIdentityResourceId'), '2023-01-31').clientId), createObject())), createObject())]"
+                    }
+                },
+                "template": {
+                    "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+                    "contentVersion": "1.0.0.0",
+                    "parameters": {
+                        "functionAppName": {
+                            "type": "string"
+                        },
+                        "appSettings": {
+                            "type": "secureObject"
+                        }
+                    },
+                    "resources": [
+                        {
+                            "type": "Microsoft.Web/sites/config",
+                            "apiVersion": "2022-09-01",
+                            "name": "[format('{0}/appsettings', parameters('functionAppName'))]",
+                            "properties": "[parameters('appSettings')]"
+                        }
+                    ]
+                }
             }
         },
         {
