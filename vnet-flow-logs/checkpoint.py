@@ -13,10 +13,12 @@ _checkpoint_manager_instance: 'CheckpointManager | None' = None
 
 
 def get_checkpoint_manager(
-    connection_string: str,
+    connection_string: str | None,
     table_name: str,
     retention_days: int,
     cleanup_interval_hours: int,
+    table_service_uri: str | None = None,
+    client_id: str | None = None,
 ) -> 'CheckpointManager':
     """
     Return the module-level CheckpointManager singleton, creating it on the
@@ -30,6 +32,8 @@ def get_checkpoint_manager(
             table_name=table_name,
             retention_days=retention_days,
             cleanup_interval_hours=cleanup_interval_hours,
+            table_service_uri=table_service_uri,
+            client_id=client_id,
         )
     return _checkpoint_manager_instance
 
@@ -73,11 +77,21 @@ class CheckpointManager:
 
     def __init__(
         self,
-        connection_string: str,
+        connection_string: str | None,
         table_name: str = DEFAULT_TABLE_NAME,
         retention_days: int = 2,
         cleanup_interval_hours: int = 6,
+        table_service_uri: str | None = None,
+        client_id: str | None = None,
     ):
+        """
+        Authentication:
+          - connection_string set → account key / SAS connection string (previous behaviour).
+          - otherwise table_service_uri set → managed identity. client_id selects a
+            user-assigned identity; without it the system-assigned identity is used.
+        A connection string takes precedence, matching the Functions host behaviour
+        for identity-based connections.
+        """
         self._table_name = table_name
         self._retention_days = retention_days
         self._cleanup_interval_hours = cleanup_interval_hours
@@ -87,7 +101,7 @@ class CheckpointManager:
             f'CheckpointManager initializing: table={table_name}, '
             f'retention_days={retention_days}, cleanup_interval_hours={cleanup_interval_hours}'
         )
-        self._client = TableServiceClient.from_connection_string(connection_string)
+        self._client = _create_table_service_client(connection_string, table_service_uri, client_id)
         self._table_client = self._client.get_table_client(table_name)
         self._ensure_table()
 
@@ -230,6 +244,27 @@ class CheckpointManager:
 # ------------------------------------------------------------------
 # Module-level helpers
 # ------------------------------------------------------------------
+
+
+def _create_table_service_client(
+    connection_string: str | None,
+    table_service_uri: str | None,
+    client_id: str | None,
+) -> TableServiceClient:
+    if connection_string:
+        return TableServiceClient.from_connection_string(connection_string)
+    if table_service_uri:
+        # Imported lazily so that deployments using a connection string do not
+        # depend on azure-identity being importable.
+        from azure.identity import ManagedIdentityCredential
+
+        credential = ManagedIdentityCredential(client_id=client_id) if client_id else ManagedIdentityCredential()
+        logging.info(
+            f'CheckpointManager using managed identity for {table_service_uri} '
+            f'({"user-assigned" if client_id else "system-assigned"})'
+        )
+        return TableServiceClient(endpoint=table_service_uri, credential=credential)
+    raise ValueError('Either a connection string or a table service URI is required')
 
 
 def _chunks(lst: list, size: int):
