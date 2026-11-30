@@ -156,9 +156,11 @@ jobs:
         **Branch:** ${{ inputs.branch }}
         **Commit:** ${{ github.sha }}
         **Triggered by:** @${{ github.actor }}
-        **Date:** $(date -u +"%Y-%m-%d %H:%M:%S UTC")
         EOF
-        
+
+        # Appended outside the quoted heredoc so the date is actually expanded
+        echo "**Date:** $(date -u +"%Y-%m-%d %H:%M:%S UTC")" >> release_notes.md
+
         echo "Release notes prepared"
     
     - name: Create Draft Release
