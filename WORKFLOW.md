@@ -32,12 +32,12 @@ Runs all Python tests using pytest.
 
 ### 3. Build (`build`)
 
-Builds deployment packages for both NSG and VNET flow logs.
+Builds deployment packages for the VNET flow logs functions.
 
 - **Runs on**: All triggers (after tests pass)
 - **Outputs**:
   - `vnet-flow-logs-package` artifact
-  - `nsg-flow-logs-package` artifact
+  - `vnet-flow-logs-eventgrid-package` artifact
 - **Dependencies**: Requires `test` job to pass
 
 ### 4. Release (`release`)
@@ -49,7 +49,7 @@ Creates a GitHub release with versioned artifacts.
   - Manually via workflow dispatch when "Create a release" is checked
 - **Version Bumping**: Automatically increments the minor version (e.g., `v1.2.0` → `v1.3.0`)
 - **Artifacts**:
-  - `nsg-<version>.zip` (e.g., `nsg-v1.3.0.zip`)
+  - `vnet-eventgrid-<version>.zip` (e.g., `vnet-eventgrid-v1.3.0.zip`)
   - `vnet-<version>.zip` (e.g., `vnet-v1.3.0.zip`)
 - **Release Notes**: Uses the last non-merge commit message
 - **Dependencies**: Requires `build` job to pass
@@ -93,15 +93,15 @@ mise run test
 
 # Run specific tests
 mise run test-vnet
-mise run test-nsg
+mise run test-vnet-eventgrid
 ```
 
 ### Building
 
 ```bash
-# Build both packages
+# Build all packages
 mise run build-vnet
-mise run build-nsg
+mise run build-vnet-eventgrid
 ```
 
 ## Workflow File Structure
@@ -118,7 +118,7 @@ jobs:
 
 ## Release Artifact Naming
 
-- NSG package: `nsg-<tag>.zip` (e.g., `nsg-v1.3.0.zip`)
+- VNET EventGrid package: `vnet-eventgrid-<tag>.zip` (e.g., `vnet-eventgrid-v1.3.0.zip`)
 - VNET package: `vnet-<tag>.zip` (e.g., `vnet-v1.3.0.zip`)
 
 ## Permissions

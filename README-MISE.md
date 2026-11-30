@@ -45,13 +45,11 @@ Run `mise run help` or `mise tasks` to see all available tasks:
 
 ### Build Tasks
 - `mise run build-vnet` - Build vnet-flow-logs deployment package
-- `mise run build-nsg` - Build nsg-flow-logs deployment package
 - `mise run clean-build` - Remove build artifacts
 
 ### Test Tasks
 - `mise run test` - Run all Python tests
 - `mise run test-vnet` - Run vnet-flow-logs tests
-- `mise run test-nsg` - Run nsg-flow-logs tests (when available)
 
 ### Lint Tasks
 - `mise run lint` - Lint all Python code with auto-fix
@@ -60,7 +58,6 @@ Run `mise run help` or `mise tasks` to see all available tasks:
 ### Install Tasks
 - `mise run install` - Install all dependencies and shared git hooks
 - `mise run install-vnet` - Install vnet-flow-logs dependencies
-- `mise run install-nsg` - Install nsg-flow-logs dependencies
 - `mise run install-dev` - Install development dependencies (pytest, ruff)
 - `mise run install-hooks` - Configure git to use the shared `.githooks/` directory
 
@@ -130,16 +127,13 @@ The previous Makefile has been converted to mise tasks. All `make` commands now 
 | `make help` | `mise run help` or `mise tasks` |
 | `make test` | `mise run test` |
 | `make test-vnet` | `mise run test-vnet` |
-| `make test-nsg` | `mise run test-nsg` |
 | `make install` | `mise run install` |
 | `make install-vnet` | `mise run install-vnet` |
-| `make install-nsg` | `mise run install-nsg` |
 | `make install-dev` | `mise run install-dev` |
 | `make clean` | `mise run clean` |
 | N/A | `mise run lint` |
 | N/A | `mise run lint-check` |
 | N/A | `mise run build-vnet` |
-| N/A | `mise run build-nsg` |
 
 ## Benefits of mise
 

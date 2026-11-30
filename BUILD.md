@@ -22,9 +22,6 @@ The easiest way to build packages locally is using mise tasks:
 # Build vnet-flow-logs package
 mise run build-vnet
 
-# Build nsg-flow-logs package
-mise run build-nsg
-
 # Clean build artifacts
 mise run clean-build
 
@@ -60,24 +57,6 @@ zip -r vnet.zip .funcignore .python_packages function_app.py checkpoint.py host.
 # The package is now ready: vnet.zip
 ```
 
-#### nsg-flow-logs
-
-```bash
-cd nsg-flow-logs
-
-# Install dependencies using Docker (ensures Linux compatibility)
-docker run --rm \
-  -v "$(pwd):/workspace" \
-  -w /workspace \
-  python:3.13-slim \
-  bash -c "pip install --target .python_packages/lib/site-packages -r requirements.txt"
-
-# Create deployment package
-zip -r nsg.zip .funcignore .python_packages function_app.py host.json requirements.txt
-
-# The package is now ready: nsg.zip
-```
-
 ## GitHub Actions Build
 
 The repository includes a GitHub Actions workflow that automatically builds packages on:
@@ -90,7 +69,7 @@ The repository includes a GitHub Actions workflow that automatically builds pack
 1. Go to the **Actions** tab in your GitHub repository
 2. Click on the latest workflow run
 3. Scroll down to the **Artifacts** section
-4. Download `vnet-flow-logs-package` or `nsg-flow-logs-package`
+4. Download `vnet-flow-logs-package` or `vnet-flow-logs-eventgrid-package`
 
 Artifacts are retained for 30 days.
 

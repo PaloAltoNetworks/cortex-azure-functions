@@ -5,7 +5,7 @@ This repository contains Azure Functions for processing network flow logs from A
 ## Functions
 
 - **vnet-flow-logs**: Processes VNet flow logs
-- **nsg-flow-logs**: Processes NSG (Network Security Group) flow logs
+- **vnet-flow-logs-eventgrid**: Event-driven VNet flow logs collector (Event Grid)
 
 ## Quick Start
 
@@ -17,9 +17,6 @@ The easiest way to build deployment packages is using mise:
 # Build vnet-flow-logs package
 mise run build-vnet
 
-# Build nsg-flow-logs package
-mise run build-nsg
-
 # Show all available commands
 mise run help
 ```
@@ -29,7 +26,6 @@ This will create Linux-compatible deployment packages using Docker, ensuring the
 ### Output
 
 - `vnet-flow-logs/vnet.zip` - Ready to deploy to Azure
-- `nsg-flow-logs/nsg.zip` - Ready to deploy to Azure
 
 ## Documentation
 
