@@ -1,0 +1,25 @@
+[
+  {
+    "topic": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-flowlog-test-example1/providers/Microsoft.Storage/storageAccounts/cortexstorage1",
+    "subject": "/blobServices/default/containers/insights-logs-flowlogflowevent/blobs/flowLogResourceID=/00000000-0000-0000-0000-000000000000_NETWORKWATCHERRG/NETWORKWATCHER_EASTUS_EXAMPLEVNETNAME0001-VIRTUAL-NETWORK-RG-FLOWLOG-TEST-EXAM-FLOWLOG/y=2026/m=11/d=04/h=11/m=00/macAddress=000D3A000001/PT1H.json",
+    "eventType": "Microsoft.Storage.BlobCreated",
+    "id": "00000001-0000-0000-0000-000000000001",
+    "data": {
+      "api": "PutBlockList",
+      "requestId": "00000001-0000-0000-0000-000000000000",
+      "eTag": "0x8D0000000000010",
+      "contentType": "application/octet-stream",
+      "contentLength": 114519,
+      "blobType": "BlockBlob",
+      "accessTier": "Default",
+      "url": "https://cortexstorage1.blob.core.windows.net/insights-logs-flowlogflowevent/flowLogResourceID=/00000000-0000-0000-0000-000000000000_NETWORKWATCHERRG/NETWORKWATCHER_EASTUS_EXAMPLEVNETNAME0001-VIRTUAL-NETWORK-RG-FLOWLOG-TEST-EXAM-FLOWLOG/y=2026/m=11/d=04/h=11/m=00/macAddress=000D3A000001/PT1H.json",
+      "sequencer": "000000000000000000000000000000000000000000000010",
+      "storageDiagnostics": {
+        "batchId": "00000001-1111-1111-1111-000000000000"
+      }
+    },
+    "dataVersion": "",
+    "metadataVersion": "1",
+    "eventTime": "2026-11-04T11:51:17.0717719Z"
+  }
+]

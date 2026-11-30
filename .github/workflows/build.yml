@@ -68,10 +68,10 @@ jobs:
         echo "Scanning vnet-flow-logs for vulnerabilities..."
         pip-audit -r vnet-flow-logs/requirements.txt --desc || true
     
-    - name: Scan nsg-flow-logs dependencies
+    - name: Scan vnet-flow-logs-eventgrid dependencies
       run: |
-        echo "Scanning nsg-flow-logs for vulnerabilities..."
-        pip-audit -r nsg-flow-logs/requirements.txt --desc || true
+        echo "Scanning vnet-flow-logs-eventgrid for vulnerabilities..."
+        pip-audit -r vnet-flow-logs-eventgrid/requirements.txt --desc || true
 
   test:
     name: Run Tests
@@ -110,8 +110,8 @@ jobs:
     - name: Build vnet-flow-logs package
       run: mise run build-vnet
     
-    - name: Build nsg-flow-logs package
-      run: mise run build-nsg
+    - name: Build vnet-flow-logs-eventgrid package
+      run: mise run build-vnet-eventgrid
     
     - name: Upload vnet artifact
       uses: actions/upload-artifact@v7.0.1
@@ -120,11 +120,11 @@ jobs:
         path: vnet-flow-logs/vnet.zip
         retention-days: 30
     
-    - name: Upload nsg artifact
+    - name: Upload vnet-eventgrid artifact
       uses: actions/upload-artifact@v7.0.1
       with:
-        name: nsg-flow-logs-package
-        path: nsg-flow-logs/nsg.zip
+        name: vnet-flow-logs-eventgrid-package
+        path: vnet-flow-logs-eventgrid/vnet-eventgrid.zip
         retention-days: 30
 
   release:
@@ -230,10 +230,10 @@ jobs:
         name: vnet-flow-logs-package
         path: ./artifacts
     
-    - name: Download nsg artifact
+    - name: Download vnet-eventgrid artifact
       uses: actions/download-artifact@v8.0.1
       with:
-        name: nsg-flow-logs-package
+        name: vnet-flow-logs-eventgrid-package
         path: ./artifacts
     
     - name: Create Release
@@ -246,6 +246,6 @@ jobs:
         prerelease: false
         files: |
           ./artifacts/vnet.zip
-          ./artifacts/nsg.zip
+          ./artifacts/vnet-eventgrid.zip
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
